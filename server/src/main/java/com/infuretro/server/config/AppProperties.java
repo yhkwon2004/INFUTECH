@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "infu")
 public record AppProperties(Jwt jwt, List<String> corsOrigins, Mqtt mqtt, String modelPath, Alerts alerts, Push push,
-                            boolean seedDemo, Google google, Device device, String adminPassword) {
+                            boolean seedDemo, Google google, Device device, String adminPassword, int seedPatients) {
     public record Jwt(String secret, int ttlHours) {}
     public record Mqtt(boolean enabled, String url, String username, String password, String clientId, String topicPrefix,
                        boolean embeddedBroker, int embeddedPort) {}

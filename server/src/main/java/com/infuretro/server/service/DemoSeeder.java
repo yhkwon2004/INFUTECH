@@ -92,7 +92,8 @@ public class DemoSeeder implements ApplicationRunner {
             {{"생리식염수 0.9%", 250, 0, 20}},
             {{"아미노산 영양수액", 500, 60, 20}}};
         int[] bedIdx = {0, 1, 2, 3, 4, 5, 6, 7, 8};
-        for (int i = 0; i < people.length; i++) {
+        int count = Math.max(1, Math.min(people.length, props.seedPatients() > 0 ? props.seedPatients() : people.length));
+        for (int i = 0; i < count; i++) {
             Patient p = new Patient();
             p.name = people[i][0]; p.birthDate = LocalDate.parse(people[i][1]); p.sex = people[i][2];
             p.phone = String.format("010-1000-%04d", i + 1); p.pinHash = enc.encode("123456");
@@ -110,7 +111,7 @@ public class DemoSeeder implements ApplicationRunner {
                 records.save(InfusionRecord.of(inf.id, "PRESCRIBED", inf.drugName + " " + d[1] + " mL", assign[i].id));
             }
         }
-        log.info("시연 데이터 생성: 병동 3A, 침상 12, 환자 {}, 폴대 10", people.length);
+        log.info("시연 데이터 생성: 병동 3A, 침상 12, 환자 {}, 폴대 10", count);
     }
 
     private Nurse nurse(String no, String name, Nurse.Role role, String password) {

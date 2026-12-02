@@ -2,7 +2,7 @@
  * 데모 모드 — 서버 없이 브라우저 안에서 병동을 흉내 낸다 (Vercel 미리보기용).
  * VITE_DEMO=1 로 빌드하면 api()가 실제 서버 대신 여기로 온다. 실서비스 빌드에는 영향 없음.
  *
- * 시나리오(반복): 20초 환자 호출 → 40초 급속 의심(301A-3) → 90초 폐색 의심(301A-5).
+ * 시연 환자 2명. 시나리오(반복): 20초 환자 호출(301A-2) → 40초 급속 의심(301A-1) → 90초 폐색 의심(301A-2).
  * 경보는 '확인 · 조치'를 누르면 회복으로 넘어가고, 약 4분 뒤 다시 일어난다.
  */
 import type { AlertView, BedView, Color, InfusionView, NurseView, Overview, PatientView, RecordView, SamplePoint, Workload } from '../types'
@@ -38,10 +38,12 @@ const beds: Bed[] = []
 const poles: Pole[] = Array.from({ length: 10 }, (_, i) => ({
   id: `IVP-3A-${String(i + 1).padStart(2, '0')}`, bedId: i + 1, battery: 40 + ((i * 37) % 60), usb: i % 3 === 0, rssi: -50 - ((i * 7) % 20),
 }))
-const people: [string, string, string, number][] = [
+/** 시연 환자 수 — 소개 영상 · 데모는 2명으로 간결하게 (늘리려면 이 값만 바꾼다) */
+const DEMO_PATIENTS = 2
+const people: [string, string, string, number][] = ([
   ['김영희', '1948-03-02', 'F', 2], ['이철수', '1955-11-21', 'M', 2], ['박민준', '2016-07-14', 'M', 3], ['최지은', '1990-01-09', 'F', 2],
   ['정우성', '1972-05-30', 'M', 3], ['한소윤', '1939-12-25', 'F', 1], ['오세훈', '1983-08-08', 'M', 3], ['윤하린', '2001-02-17', 'F', 2], ['강도현', '1966-10-03', 'M', 3],
-]
+] as [string, string, string, number][]).slice(0, DEMO_PATIENTS)
 const patients: Patient[] = people.map(([name, birthDate, sex, nurseId], i) => ({
   id: i + 1, name, birthDate, sex, nurseId, bedId: i + 1, phone: `010-1000-${String(i + 1).padStart(4, '0')}`, admittedAt: now() - (2 + i) * 86400e3,
 }))
@@ -55,10 +57,10 @@ const rx: [string, number, number | undefined, number, number][][] = [   // 약�
   [['하트만 용액', 1000, 150, 20, 0.47]],
   [['생리식염수 0.9%', 250, undefined, 20, 0.92]],
   [['아미노산 영양수액', 500, 60, 20, 0.29]],
-]
+].slice(0, DEMO_PATIENTS) as [string, number, number | undefined, number, number][][]
 let seq = 1000
 const infs: Inf[] = []
-rx.forEach((list, pi) => list.forEach(([drugName, volumeMl, rxRateMlh, dripSet, frac], c) => {
+rx.forEach((list: [string, number, number | undefined, number, number][], pi: number) => list.forEach(([drugName, volumeMl, rxRateMlh, dripSet, frac], c) => {
   const baseRate = rxRateMlh ?? 70 + ((pi * 29) % 90)
   const inf: Inf = {
     id: infs.length + 1, patientId: pi + 1, poleId: poles[pi].id, channel: c + 1, drugName, volumeMl, rxRateMlh, dripSet,
@@ -179,8 +181,8 @@ function tick() {
   // 시나리오 (4분 30초 주기)
   const cyc = t % 270
   const byBed = (label: string) => patients.find((p) => bedOf(p.bedId)?.label === label)
-  if (cyc > 20 && cyc < 26) { const p = byBed('302A-1'); if (p) raise('NURSE_CALL', p) }
-  for (const [label, kind, at] of [['301A-3', 'FREE_FLOW', 40], ['301A-5', 'OCCLUSION', 90]] as const) {
+  if (cyc > 20 && cyc < 26) { const p = byBed('301A-2'); if (p) raise('NURSE_CALL', p) }
+  for (const [label, kind, at] of [['301A-1', 'FREE_FLOW', 40], ['301A-2', 'OCCLUSION', 90]] as const) {
     const p = byBed(label); const inf = p && infs.find((i) => i.patientId === p.id && i.status === 'RUNNING')
     if (inf && !inf.anomaly && cyc > at && cyc < at + 6 && !inf.recovering) { inf.anomaly = kind; inf.anomalyAt = now() }
   }

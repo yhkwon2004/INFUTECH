@@ -58,6 +58,7 @@ infu:
   push:
     fcm-credentials: ${FCM_CREDENTIALS:}   # 서비스 계정 JSON 경로 (비우면 푸시는 로그만)
   seed-demo: ${SEED_DEMO:true}
+  seed-patients: ${SEED_PATIENTS:9}    # 시연 환자 수 (소개 영상은 2)
   # 간호사 계정이 하나도 없을 때 관리자 N1001 을 이 비밀번호로 만든다 (운영: 환경변수로만)
   admin-password: ${ADMIN_PASSWORD:}
   device:

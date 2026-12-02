@@ -32,6 +32,7 @@ from infu.model import fast_forward  # noqa: E402
 from infu.signals import DROP_G  # noqa: E402
 
 FW = "sim-1.0.0"
+FILLS: dict = {}   # (폴대, 채널) → 처음 남은 비율 (--fill IVP-3A-01:1=0.62)
 PREFIX = "infu/v1/pole"
 
 
@@ -115,7 +116,7 @@ class Pole:
                 bag, tare, drip = float(cmd.get("bag", 500)), float(cmd.get("tare", 30)), int(cmd.get("drip", 20))
                 self.ch[i].set_prescription(rx, bag_ml=bag, tare_g=tare, drip_set=drip)
                 if self.bags[i] is None:                     # 간호사가 백을 건다
-                    fill = 0.08 if self.low_bag and i == 0 else float(self.rng.uniform(0.35, 1.0))
+                    fill = FILLS.get((self.id, i + 1)) or (0.08 if self.low_bag and i == 0 else float(self.rng.uniform(0.35, 1.0)))
                     rate = rx or float(self.rng.uniform(60, 160))
                     self.bags[i] = BagPhysics(self.rng, bag, tare, rate, drip, fill)
                 elif rx:
@@ -327,5 +328,9 @@ if __name__ == "__main__":
     i.add_argument("pole"); i.add_argument("ch", type=int)
     i.add_argument("kind", choices=["FREE_FLOW", "OCCLUSION", "TOUCH", "BUMP", "REMOVE", "CALL", "BATTERY"])
     i.add_argument("--dur", type=int, default=300); i.add_argument("--mag", type=float)
+    for p in (ap, r):
+        p.add_argument("--fill", action="append", default=[], help="처음 남은 비율 지정: 폴대:채널=비율 (여러 번)")
     a = ap.parse_args()
+    for f in getattr(a, "fill", []) or []:
+        k, v = f.split("="); pid, c = k.split(":"); FILLS[(pid, int(c))] = float(v)
     inject(a) if a.cmd == "inject" else run(a)
