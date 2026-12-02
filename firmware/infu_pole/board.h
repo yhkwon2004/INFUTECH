@@ -1,0 +1,24 @@
+// INFU RETRO 4채널 보드 핀 배치 (보고서 '회로도 구성'과 같음)
+#pragma once
+
+// ADS1232 ×2 — 각 칩이 갈고리 2개를 맡는다 (U1: CH1·CH2, U2: CH3·CH4)
+#define PIN_U1_DOUT   4
+#define PIN_U1_SCLK   5
+#define PIN_U2_DOUT   6
+#define PIN_U2_SCLK   7
+#define PIN_U1_A0     8
+#define PIN_U2_A0     9
+#define PIN_U1_PDWN  10
+#define PIN_U2_PDWN  11
+#define PIN_ADS_SPEED 12     // HIGH = 80 SPS (채널 전환용), LOW = 10 SPS
+
+#define PIN_BUZZER   13      // 2N7002 게이트
+#define PIN_CHG_N    14      // BQ24074 /CHG  (LOW = 충전 중)
+#define PIN_PGOOD_N  15      // BQ24074 /PGOOD (LOW = 외부 전원 정상)
+#define PIN_VBAT      1      // ADC1_CH0, 470k/100k 분압
+#define VBAT_DIVIDER (570.0f / 100.0f)
+
+// 선택: 침상 호출 버튼 (보드에 없으면 -1). 확장 커넥터에 달 경우 핀 번호를 넣는다.
+#define PIN_CALL_BTN (-1)
+
+#define N_CH 4

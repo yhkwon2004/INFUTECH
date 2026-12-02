@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --color-navy-900: #0f1b33;
+  --color-navy-800: #172644;
+  --color-navy-700: #22355a;
+}
+
+html, body, #root { height: 100%; }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(239 68 68 / .55) } 70% { box-shadow: 0 0 0 10px rgb(239 68 68 / 0) } 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0) } }
+.pulse-red { animation: pulse-ring 1.6s infinite; }
+.tabular { font-variant-numeric: tabular-nums; }

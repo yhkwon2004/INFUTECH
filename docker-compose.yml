@@ -1,0 +1,27 @@
+# 전체 실행: docker compose up --build   →  대시보드 http://localhost:8080
+# 시뮬레이터: python simulator/sim.py --speed 5
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_DB: infu, POSTGRES_USER: infu, POSTGRES_PASSWORD: ${DB_PASSWORD:-infu} }
+    volumes: [dbdata:/var/lib/postgresql/data]
+  mqtt:
+    image: eclipse-mosquitto:2
+    ports: ["1883:1883"]
+    volumes: [./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro, mqttdata:/mosquitto/data]
+  server:
+    build: { context: ., dockerfile: server/Dockerfile }
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/infu
+      DB_PASSWORD: ${DB_PASSWORD:-infu}
+      MQTT_URL: tcp://mqtt:1883
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET (32자 이상) 를 .env에 넣으세요}
+      CORS_ORIGINS: http://localhost:8080,http://localhost:3000
+      SEED_DEMO: ${SEED_DEMO:-true}
+    ports: ["8081:8081"]
+    depends_on: [db, mqtt]
+  web:
+    build: ./web
+    ports: ["8080:80"]
+    depends_on: [server]
+volumes: { dbdata: {}, mqttdata: {} }

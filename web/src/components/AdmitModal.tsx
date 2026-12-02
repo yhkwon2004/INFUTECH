@@ -1,0 +1,56 @@
+import { useEffect, useState } from 'react'
+import { api, post } from '../api'
+import { refresh } from '../live'
+import { NO_BEDS, useWard } from '../store'
+import { Btn, Field, input, Modal } from './ui'
+import type { NurseView, PatientView } from '../types'
+
+export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose(): void }) {
+  const beds = useWard((s) => s.overview?.beds ?? NO_BEDS).filter((b) => !b.patient)
+  const [nurses, setNurses] = useState<NurseView[]>([])
+  const [f, setF] = useState({ name: '', birthDate: '', sex: 'F', phone: '', pin: '', bedId: bedId ? String(bedId) : '', nurseId: '', note: '' })
+  const [err, setErr] = useState('')
+  useEffect(() => { api<NurseView[]>('/nurses').then(setNurses).catch(() => undefined) }, [])
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
+
+  async function save() {
+    setErr('')
+    try {
+      await post<PatientView>('/patients', {
+        name: f.name, birthDate: f.birthDate || null, sex: f.sex, phone: f.phone || null, pin: f.pin || null,
+        bedId: f.bedId ? Number(f.bedId) : null, nurseId: f.nurseId ? Number(f.nurseId) : null, note: f.note || null,
+      })
+      await refresh(); onClose()
+    } catch (e) { setErr((e as Error).message) }
+  }
+
+  return (
+    <Modal title="신규 환자 등록" onClose={onClose}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="이름"><input className={input} value={f.name} onChange={set('name')} autoFocus /></Field>
+          <Field label="성별"><select className={input} value={f.sex} onChange={set('sex')}><option value="F">여</option><option value="M">남</option></select></Field>
+          <Field label="생년월일"><input className={input} type="date" value={f.birthDate} onChange={set('birthDate')} /></Field>
+          <Field label="침상">
+            <select className={input} value={f.bedId} onChange={set('bedId')}>
+              <option value="">선택</option>{beds.map((b) => <option key={b.bedId} value={b.bedId}>{b.label}</option>)}
+            </select>
+          </Field>
+          <Field label="휴대폰 (환자 앱 로그인)"><input className={input} value={f.phone} onChange={set('phone')} placeholder="010-0000-0000" /></Field>
+          <Field label="앱 PIN (6자리)"><input className={input} value={f.pin} onChange={set('pin')} maxLength={6} inputMode="numeric" /></Field>
+        </div>
+        <Field label="담당 간호사">
+          <select className={input} value={f.nurseId} onChange={set('nurseId')}>
+            <option value="">선택</option>{nurses.map((n) => <option key={n.id} value={n.id}>{n.name} ({n.role === 'HEAD' ? '수간호사' : '간호사'})</option>)}
+          </select>
+        </Field>
+        <Field label="메모"><input className={input} value={f.note} onChange={set('note')} placeholder="알레르기, 주의사항 등" /></Field>
+        {err && <p className="text-sm text-red-600">{err}</p>}
+        <div className="flex justify-end gap-2 pt-2">
+          <Btn kind="ghost" onClick={onClose}>취소</Btn>
+          <Btn onClick={save} disabled={!f.name.trim()}>등록</Btn>
+        </div>
+      </div>
+    </Modal>
+  )
+}

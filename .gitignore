@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.gradle/
+__pycache__/
+*.pyc
+.env
+firmware/infu_pole/secrets.h
+firmware/test/host/test_golden
+app/.dart_tool/
+app/.flutter-plugins*
+*.tsbuildinfo
+.idea/
