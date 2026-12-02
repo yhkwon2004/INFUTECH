@@ -1,0 +1,4 @@
+# graphify 프로젝트 설정 — 코드 지도(graphify-out/)
+# 펌웨어 스케치(.ino)는 C++로, 헤더(.h)는 C++로 (extern "C" 가드 포함) 읽는다
+language.ino=.cpp
+language.h=.cpp
