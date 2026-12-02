@@ -18,4 +18,6 @@ public class Pole {
     @Column(name = "usb_power") public Boolean usbPower;
     public Integer rssi;
     @Column(name = "boot_id") public String bootId;
+    @com.fasterxml.jackson.annotation.JsonIgnore @Column(name = "device_key_hash") public String deviceKeyHash;
+    @Column(name = "key_issued_at") public Instant keyIssuedAt;
 }

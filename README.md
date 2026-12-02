@@ -86,8 +86,9 @@ cd web && npm run build
 - 보드 핀: `firmware/infu_pole/board.h` (회로도와 같음)
 - 빌드: `arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashMode=opi,FlashSize=32M,PSRAM=opi,PartitionScheme=app5M_fat24M_32MB --library firmware/lib/infu_core firmware/infu_pole`
   또는 PlatformIO (`firmware/platformio.ini`)
-- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `mqtt mqtt://<브로커>:1883`, `id IVP-3A-01`,
-  빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`
+- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `id IVP-3A-01`, `server https://infutech-server.vercel.app`, `key <대시보드에서 발급한 장치 키>`
+  (사내 MQTT 브로커를 쓰면 `server` 대신 `mqtt mqtt://<브로커>:1883`), 빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`
+  — 자세한 절차: [`docs/DEPLOY.md`](docs/DEPLOY.md#실제-보드-연결-https)
 - Wi-Fi 비밀번호 등은 `secrets.h`(git 제외) 또는 NVS에만 저장합니다.
 
 ## 로그인 (아이디 + 구글)

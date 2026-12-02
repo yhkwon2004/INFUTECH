@@ -63,7 +63,8 @@ infu:
   device:
     # 보드를 연결할 때까지 닫아 둔다 (true 로 바꾸고 DEVICE_KEY 를 넣으면 열림)
     ingest-enabled: ${DEVICE_INGEST_ENABLED:false}
-    key: ${DEVICE_KEY:}
+    key: ${DEVICE_KEY:}            # (선택) 공용 키. 보통은 폴대별 키를 대시보드에서 발급
+    telemetry-sec: ${DEVICE_TELEMETRY_SEC:10}   # HTTPS 장치의 텔레메트리 간격 (이벤트는 즉시)
   google:
     # Google Cloud 콘솔 → OAuth 클라이언트 ID(웹). 비우면 구글 로그인 버튼이 꺼진다.
     client-id: ${GOOGLE_CLIENT_ID:}

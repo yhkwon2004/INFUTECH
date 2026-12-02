@@ -4,7 +4,13 @@
  *  ADS1232 ×2 (80 SPS, 채널 전환) → 채널별 1초 중앙값 → g 환산
  *  → infu_core (칼만 · 적응 차분 · 4×4 CNN · 지속 확인 FSM) → MQTT
  *
- *  MQTT (docs/ARCHITECTURE.md):
+ *  전송은 두 가지 중 하나 (시리얼 명령으로 선택, NVS 저장):
+ *   · HTTPS (서버리스 운영 기본): server https://infutech-server.vercel.app + key <장치 키>
+ *       POST /api/v1/device/{id}/telemetry|event|status, 헤더 X-Device-Key
+ *       응답 {"cmds":[...], "interval": 초, "time": ms} — 명령 수신 · 전송 간격 · 시각 동기화
+ *       네트워크 전송은 별도 태스크(코어 0)에서 — 1 Hz 측정 루프가 절대 막히지 않는다.
+ *       이벤트는 큐에 쌓아 성공할 때까지 재전송(지수 백오프), 텔레메트리는 최신값만.
+ *   · MQTT (사내 브로커가 있을 때):
  *    infu/v1/pole/{id}/telemetry  2초, QoS0
  *    infu/v1/pole/{id}/event      즉시, QoS1 (연결 끊김 중에는 큐에 쌓았다가 재전송)
  *    infu/v1/pole/{id}/status     retained, LWT = {"online":false}
@@ -17,6 +23,7 @@
 #include <ArduinoJson.h>
 #include <time.h>
 #include "mqtt_client.h"
+#include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "board.h"
 #include "ads1232.h"
@@ -41,6 +48,14 @@ static double rawNow[N_CH];          // 최근 1초 원시값 (영점 명령용)
 static double offs[N_CH], scale[N_CH];   // g = (raw - off) * scale
 
 static String poleId, wifiSsid, wifiPass, mqttUri, mqttUser, mqttPass;
+static String serverUrl, deviceKey;        // HTTPS 모드 (serverUrl 이 있으면 HTTPS)
+static bool httpsMode = false;
+static volatile int telSec = 2;            // 텔레메트리 간격: MQTT 2초, HTTPS 는 서버가 정해 줌(기본 10초)
+static volatile bool linkUp = false;       // HTTPS: 마지막 전송 성공 여부
+static volatile bool statusPending = true; // HTTPS: 부팅 · 재접속 때 status 전송
+static portMUX_TYPE telMux = portMUX_INITIALIZER_UNLOCKED;
+static char telBuf[1536];
+static volatile bool telReady = false;
 static char topicTel[64], topicEvt[64], topicSta[64], topicCmd[64];
 static esp_mqtt_client_handle_t mqtt;
 static volatile bool mqttUp = false;
@@ -76,6 +91,10 @@ static void loadConfig() {
   mqttUri  = nvs.getString("uri", MQTT_URI);
   mqttUser = nvs.getString("muser", MQTT_USER);
   mqttPass = nvs.getString("mpass", MQTT_PASSWORD);
+  serverUrl = nvs.getString("srv", "");
+  deviceKey = nvs.getString("dkey", "");
+  while (serverUrl.endsWith("/")) serverUrl.remove(serverUrl.length() - 1);
+  httpsMode = serverUrl.startsWith("https://") || serverUrl.startsWith("http://");
   for (int i = 0; i < N_CH; i++) {
     char k[8];
     snprintf(k, sizeof k, "off%d", i); offs[i] = nvs.getDouble(k, 0);
@@ -161,7 +180,7 @@ static void sendEvent(int i, const char *type, const infu_output_t *o) {
     d["w"] = o->w; d["flow"] = o->flow_mlh; d["rem"] = o->remaining_ml;
   }
   EvtMsg m; serializeJson(d, m.buf, sizeof m.buf);
-  if (mqttUp) esp_mqtt_client_publish(mqtt, topicEvt, m.buf, 0, 1, 0);
+  if (!httpsMode && mqttUp) esp_mqtt_client_publish(mqtt, topicEvt, m.buf, 0, 1, 0);
   else if (xQueueSend(evtQ, &m, 0) != pdTRUE) {   // 가득 차면 가장 오래된 것을 버린다
     EvtMsg drop; xQueueReceive(evtQ, &drop, 0); xQueueSend(evtQ, &m, 0);
   }
@@ -169,7 +188,7 @@ static void sendEvent(int i, const char *type, const infu_output_t *o) {
 }
 
 static void sendTelemetry() {
-  if (!mqttUp) return;
+  if (!httpsMode && !mqttUp) return;
   float vbat = analogReadMilliVolts(PIN_VBAT) * VBAT_DIVIDER / 1000.0f;
   bool usb = digitalRead(PIN_PGOOD_N) == LOW, chg = digitalRead(PIN_CHG_N) == LOW;
   JsonDocument d;
@@ -187,7 +206,105 @@ static void sendTelemetry() {
     if (o.has_probs) { JsonArray p = c["p"].to<JsonArray>(); for (int k = 0; k < 3; k++) p.add(o.probs[k]); }
   }
   char buf[1536]; size_t n = serializeJson(d, buf, sizeof buf);
+  if (httpsMode) {                                  // 네트워크 태스크가 가져가도록 최신값만 둔다
+    portENTER_CRITICAL(&telMux); memcpy(telBuf, buf, n + 1); telReady = true; portEXIT_CRITICAL(&telMux);
+    return;
+  }
   esp_mqtt_client_publish(mqtt, topicTel, buf, n, 0, 0);
+}
+
+// ─── HTTPS 전송 (네트워크 태스크) ─────────────────────────────────────
+static esp_http_client_handle_t http;
+static char respBuf[2048];
+static int respLen;
+
+static esp_err_t onHttp(esp_http_client_event_t *e) {
+  if (e->event_id == HTTP_EVENT_ON_DATA && respLen + e->data_len < (int)sizeof(respBuf) - 1) {
+    memcpy(respBuf + respLen, e->data, e->data_len); respLen += e->data_len;
+  }
+  return ESP_OK;
+}
+
+static void handleResponse(const char *body) {
+  JsonDocument d;
+  if (deserializeJson(d, body)) return;
+  for (JsonVariant c : d["cmds"].as<JsonArray>()) {
+    CmdMsg m; serializeJson(c, m.buf, sizeof m.buf);
+    xQueueSend(cmdQ, &m, 0);
+  }
+  int iv = d["interval"] | 0;
+  if (iv >= 2 && iv <= 300) telSec = iv;
+  uint64_t t = d["time"] | 0ULL;                    // NTP가 아직이면 서버 시각으로 맞춘다
+  if (t > 1700000000000ULL && nowMs() == 0) {
+    struct timeval tv = { (time_t)(t / 1000), (suseconds_t)((t % 1000) * 1000) };
+    settimeofday(&tv, nullptr);
+  }
+}
+
+/** true = 처리 끝(성공 또는 다시 보내도 소용없는 요청), false = 나중에 재시도 */
+static bool httpPost(const char *kind, const char *body) {
+  char url[224];
+  snprintf(url, sizeof url, "%s/api/v1/device/%s/%s", serverUrl.c_str(), poleId.c_str(), kind);
+  if (!http) {
+    esp_http_client_config_t c = {};
+    c.url = url; c.method = HTTP_METHOD_POST; c.timeout_ms = 15000; c.event_handler = onHttp;
+    c.crt_bundle_attach = esp_crt_bundle_attach; c.keep_alive_enable = true;
+    http = esp_http_client_init(&c);
+  } else {
+    esp_http_client_set_url(http, url);
+  }
+  esp_http_client_set_method(http, HTTP_METHOD_POST);
+  esp_http_client_set_header(http, "Content-Type", "application/json");
+  esp_http_client_set_header(http, "X-Device-Key", deviceKey.c_str());
+  esp_http_client_set_post_field(http, body, strlen(body));
+  respLen = 0;
+  esp_err_t err = esp_http_client_perform(http);
+  int code = esp_http_client_get_status_code(http);
+  if (err != ESP_OK) {
+    Serial.printf("[https] %s 연결 실패: %s\n", kind, esp_err_to_name(err));
+    esp_http_client_cleanup(http); http = nullptr; linkUp = false;
+    return false;
+  }
+  respBuf[respLen] = 0;
+  if (code == 200) { if (!linkUp) Serial.println("[https] 서버 연결됨"); linkUp = true; handleResponse(respBuf); return true; }
+  linkUp = false;
+  Serial.printf("[https] %s → %d %s\n", kind, code, respBuf);
+  // 401(키) · 503(수신 닫힘) · 5xx · 429 는 설정이 고쳐질 때까지 재시도, 그 밖의 4xx 는 버린다
+  return code >= 400 && code < 500 && code != 401 && code != 408 && code != 429;
+}
+
+static void netTask(void *) {
+  uint32_t backoff = 1000, nextTry = 0;
+  bool wasUp = false;
+  for (;;) {
+    bool up = WiFi.isConnected();
+    if (up && !wasUp) statusPending = true;           // Wi-Fi 재접속 → status 다시 알림
+    wasUp = up;
+    if (!up) { linkUp = false; vTaskDelay(pdMS_TO_TICKS(500)); continue; }
+    if ((int32_t)(millis() - nextTry) < 0) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }
+
+    bool did = true, ok = true;
+    EvtMsg m;
+    if (statusPending) {
+      JsonDocument d;
+      d["online"] = true; d["fw"] = FW_VERSION; d["boot"] = String(bootId); d["ip"] = WiFi.localIP().toString();
+      char b[192]; serializeJson(d, b, sizeof b);
+      ok = httpPost("status", b);
+      if (ok) statusPending = false;
+    } else if (xQueuePeek(evtQ, &m, 0) == pdTRUE) {   // 이벤트 우선, 성공해야 큐에서 뺀다
+      ok = httpPost("event", m.buf);
+      if (ok) xQueueReceive(evtQ, &m, 0);
+    } else if (telReady) {
+      static char b[1536];
+      portENTER_CRITICAL(&telMux); memcpy(b, telBuf, sizeof b); telReady = false; portEXIT_CRITICAL(&telMux);
+      ok = httpPost("telemetry", b);
+    } else {
+      did = false;
+    }
+    if (!did) { vTaskDelay(pdMS_TO_TICKS(50)); continue; }
+    if (ok) backoff = 1000;
+    else { nextTry = millis() + backoff; backoff = backoff * 2 > 30000 ? 30000 : backoff * 2; }
+  }
 }
 
 // ─── 명령 ──────────────────────────────────────────────────────────────
@@ -228,6 +345,8 @@ static void serialCommand(String line) {
   if (c == "wifi") { int s = a.indexOf(' '); nvs.putString("ssid", a.substring(0, s)); nvs.putString("pass", s < 0 ? "" : a.substring(s + 1)); Serial.println("저장 · 재부팅"); ESP.restart(); }
   else if (c == "mqtt") { nvs.putString("uri", a); Serial.println("저장 · 재부팅"); ESP.restart(); }
   else if (c == "mqttauth") { int s = a.indexOf(' '); nvs.putString("muser", a.substring(0, s)); nvs.putString("mpass", s < 0 ? "" : a.substring(s + 1)); ESP.restart(); }
+  else if (c == "server") { nvs.putString("srv", a); Serial.println(a.length() ? "HTTPS 서버 저장 · 재부팅" : "HTTPS 끔(MQTT 사용) · 재부팅"); ESP.restart(); }
+  else if (c == "key") { nvs.putString("dkey", a); Serial.println("장치 키 저장 · 재부팅"); ESP.restart(); }
   else if (c == "id") { nvs.putString("id", a); Serial.println("저장 · 재부팅"); ESP.restart(); }
   else if (c == "tare") { int i = a.toInt() - 1; if (i >= 0 && i < N_CH) { offs[i] = rawNow[i]; saveCal(i); Serial.printf("CH%d 영점\n", i + 1); } }
   else if (c == "cal") {   // cal <ch> <g> : 알려진 무게를 건 상태에서 배율 보정
@@ -235,12 +354,14 @@ static void serialCommand(String line) {
     if (i >= 0 && i < N_CH && g > 0 && rawNow[i] != offs[i]) { scale[i] = g / (rawNow[i] - offs[i]); saveCal(i); Serial.printf("CH%d 배율 %.8f g/count\n", i + 1, scale[i]); }
   }
   else if (c == "status") {
-    Serial.printf("id=%s wifi=%s ip=%s mqtt=%s\n", poleId.c_str(), WiFi.isConnected() ? "OK" : "--", WiFi.localIP().toString().c_str(), mqttUp ? "OK" : "--");
+    Serial.printf("id=%s wifi=%s ip=%s link=%s(%s) key=%s interval=%ds\n", poleId.c_str(), WiFi.isConnected() ? "OK" : "--",
+                  WiFi.localIP().toString().c_str(), httpsMode ? "HTTPS" : "MQTT", (httpsMode ? linkUp : mqttUp) ? "OK" : "--",
+                  deviceKey.length() ? "설정됨" : "없음", (int)telSec);
     for (int i = 0; i < N_CH; i++) if (hasLast[i])
       Serial.printf(" CH%d raw=%.0f w=%.2fg %s %s rem=%.0fmL flow=%.0fmL/h\n", i + 1, rawNow[i], last[i].w,
                     infu_phase_name(last[i].phase), infu_fsm_name(last[i].fsm), last[i].remaining_ml, last[i].flow_mlh);
   }
-  else Serial.println("명령: wifi <ssid> <pw> | mqtt <uri> | mqttauth <user> <pw> | id <폴대ID> | tare <ch> | cal <ch> <g> | status");
+  else Serial.println("명령: wifi <ssid> <pw> | server <https://…> | key <장치키> | mqtt <uri> | mqttauth <user> <pw> | id <폴대ID> | tare <ch> | cal <ch> <g> | status");
 }
 
 // ─── 부저 ──────────────────────────────────────────────────────────────
@@ -273,7 +394,14 @@ void setup() {
   if (wifiSsid.length()) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   else Serial.println("Wi-Fi 미설정: 시리얼에서 'wifi <ssid> <pw>' 입력");
   configTzTime("KST-9", "pool.ntp.org", "time.google.com");
-  startMqtt();
+  if (httpsMode) {
+    telSec = 10;
+    if (!deviceKey.length()) Serial.println("장치 키 없음: 대시보드 [IV 폴대 → 장치 키 발급] 후 'key <키>' 입력");
+    xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0);   // 측정 루프(코어 1)와 분리
+    Serial.printf("HTTPS 모드 → %s\n", serverUrl.c_str());
+  } else {
+    startMqtt();
+  }
 }
 
 void loop() {
@@ -305,7 +433,7 @@ void loop() {
       for (int b = 0; b < 11; b++)
         if ((ev & (1u << b)) && (1u << b) != EV_HELD && (1u << b) != EV_CALIB_RETRY) sendEvent(i, EV_NAMES[b], &last[i]);
     }
-    if (tick % 2 == 0) sendTelemetry();
+    if (tick % (uint32_t)telSec == 0) sendTelemetry();
   }
   updateBuzzer(now);
 }

@@ -29,15 +29,31 @@ JWT 서명 키는 따로 넣지 않아도 된다 — 서버가 DB(`app_secret`)�
 | `SEED_DEMO` | false | 가짜 환자 없이 병동 구조 + 관리자만 |
 | `DB_SCHEMA` | infu | Supabase 공개 API(public 스키마)와 분리 |
 | `DB_POOL` | 3 | 인스턴스당 DB 연결 수 |
-| `DEVICE_INGEST_ENABLED` | false | **보드 연결 전까지 장치 수신 닫힘 (503)** |
+| `DEVICE_INGEST_ENABLED` | true | 장치 수신 열림 — 폴대별 장치 키가 있어야만 받음 |
 | `CORS_ORIGINS` | 대시보드 · 로컬 주소 | |
 
-## 보드를 연결할 때 (요청 시 열기)
+## 실제 보드 연결 (HTTPS)
 
-1. `infutech-server`에 `DEVICE_KEY`(Sensitive, 16자 이상 무작위)를 넣고 `DEVICE_INGEST_ENABLED=true` 로 바꾼 뒤 다시 배포.
-2. 장치는 `POST https://infutech-server.vercel.app/api/v1/device/{폴대ID}/telemetry|event|status`
-   (헤더 `X-Device-Key`, 본문은 MQTT 계약과 같은 JSON). 응답 `{"cmds":[...]}` 에 처방 · 확인 등 명령이 온다.
-3. 하드웨어 없이 확인: `python simulator/sim.py --http https://infutech-server.vercel.app --key <DEVICE_KEY> --speed 5`
+장치 수신은 **폴대별 장치 키**로 보호된다 (`DEVICE_INGEST_ENABLED=true`, 키 없는 요청 · 등록 안 된 폴대는 401).
+
+1. 대시보드 **IV 폴대** → (새 보드면) **폴대 등록** → 해당 폴대의 **키 발급**. 키는 그 화면에서 한 번만 보인다 (DB에는 SHA-256만 저장).
+2. 보드를 USB로 연결하고 시리얼 모니터(115200)에서 차례로 입력 — 각 명령은 저장 후 재부팅한다.
+   ```
+   wifi <SSID> <비밀번호>
+   id IVP-3A-01
+   server https://infutech-server.vercel.app
+   key ivp_…(발급받은 키)
+   ```
+3. 빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>` 로 채널마다 보정.
+4. `status` 로 확인: `link=HTTPS(OK)` 이면 연결 완료. 대시보드에서 폴대가 '온라인'이 되고 침상에 연결하면 처방이 보드로 내려간다.
+
+동작:
+- 보드 → 서버: `POST /api/v1/device/{id}/telemetry|event|status` (헤더 `X-Device-Key`). 텔레메트리 10초(서버가 응답의 `interval`로 정함), 경보 · 백 교체 등 이벤트는 즉시.
+- 서버 → 보드: 처방(config) · 알림 확인(ack) · 영점(tare) · 투여 종료(reset) · 부저 명령이 응답 `cmds`로 내려간다.
+- 네트워크가 끊겨도 측정 · CNN 판정 · 부저는 보드에서 계속되고, 이벤트는 쌓아 두었다가 다시 연결되면 순서대로 보낸다.
+- 키를 잃어버리면 **재발급** — 이전 키는 즉시 무효.
+
+하드웨어 없이 같은 경로 확인: `python simulator/sim.py --http https://infutech-server.vercel.app --key <발급 키> --poles IVP-3A-01`
 
 ## 서버리스에서 달라지는 점
 

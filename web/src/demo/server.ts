@@ -25,7 +25,7 @@ interface Inf {
   series: SamplePoint[]; records: RecordView[]
 }
 interface Bed { id: number; label: string; room: string; position: number }
-interface Pole { id: string; bedId?: number; battery: number; usb: boolean; rssi: number }
+interface Pole { id: string; bedId?: number; battery: number; usb: boolean; rssi: number; keyIssuedAt?: string }
 interface Alert extends AlertView { infusionPk?: number }
 
 const nurses: Nurse[] = [
@@ -355,10 +355,23 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (act === 'notes') { rec(inf, String(body?.kind ?? 'NOTE'), String(body?.text ?? ''), uid); return inf.records[inf.records.length - 1] }
   }
 
-  if (p === '/poles') return poles.map((x) => ({
+  if (p === '/poles' && method === 'GET') return poles.map((x) => ({
     pole: { id: x.id, online: true, lastSeenAt: iso(), batteryPct: Math.round(x.battery), charging: x.usb && x.battery < 99, usbPower: x.usb, rssi: x.rssi, fw: 'demo-1.0' },
-    bed: bedOf(x.bedId)?.label ?? '',
+    bed: bedOf(x.bedId)?.label ?? '', keyIssuedAt: x.keyIssuedAt ?? '',
   }))
+  if (p === '/poles' && method === 'POST') {
+    const id = String(body?.id ?? '').trim().toUpperCase()
+    if (!/^[A-Z0-9-]{3,32}$/.test(id)) throw new DemoError(400, '폴대 ID는 영문 대문자 · 숫자 · \'-\' 3~32자')
+    if (poles.some((x) => x.id === id)) throw new DemoError(409, '이미 있는 폴대 ID')
+    poles.push({ id, battery: 100, usb: true, rssi: -55 })
+    return { id, online: false }
+  }
+  r = m(/^\/poles\/([\w-]+)\/key$/)
+  if (r) {
+    const pole = poles.find((x) => x.id === r![1]) ?? notFound()
+    pole.keyIssuedAt = iso()
+    return { poleId: pole.id, key: 'ivp_demo_' + Math.random().toString(36).slice(2, 14), issuedAt: pole.keyIssuedAt }
+  }
   r = m(/^\/poles\/([\w-]+)\/(bind|buzzer)$/)
   if (r) {
     const pole = poles.find((x) => x.id === r![1]) ?? notFound()
