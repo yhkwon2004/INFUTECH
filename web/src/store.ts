@@ -12,12 +12,14 @@ interface WardState {
   overview?: Overview
   alerts: AlertView[]
   live: boolean
+  mode: 'ws' | 'poll'
   mutedUntil: number
   soundOn: boolean
   setOverview(o: Overview): void
   upsertBed(b: BedView): void
   upsertAlert(a: AlertView): void
   setLive(v: boolean): void
+  setMode(m: 'ws' | 'poll'): void
   setMuted(until: number): void
   toggleSound(): void
 }
@@ -41,7 +43,7 @@ function recount(o: Overview): Overview {
 }
 
 export const useWard = create<WardState>()((set) => ({
-  alerts: [], live: false, mutedUntil: 0, soundOn: true,
+  alerts: [], live: false, mode: 'ws', mutedUntil: 0, soundOn: true,
   setOverview: (o) => set({ overview: o, alerts: sortAlerts(o.openAlerts) }),
   upsertBed: (b) => set((s) => {
     if (!s.overview) return {}
@@ -53,6 +55,7 @@ export const useWard = create<WardState>()((set) => ({
     return { alerts: sortAlerts(a.status === 'RESOLVED' ? rest : [a, ...rest]) }
   }),
   setLive: (live) => set({ live }),
+  setMode: (mode) => set({ mode }),
   setMuted: (mutedUntil) => set({ mutedUntil }),
   toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
 }))

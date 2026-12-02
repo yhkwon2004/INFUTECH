@@ -37,6 +37,10 @@ def main():
         s.append(f"static const float INFU_Q_{k}_SCALE = {v['scale']:.9g}f;\n")
     OUT.write_text("".join(s))
     print("wrote", OUT)
+    # 서버(CNN 재검증)도 같은 가중치를 쓰도록 복사
+    srv = ROOT.parent / "server/src/main/resources/model.json"
+    srv.write_text((ROOT / "artifacts/model.json").read_text())
+    print("wrote", srv)
 
 
 if __name__ == "__main__":

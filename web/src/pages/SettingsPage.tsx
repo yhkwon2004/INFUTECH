@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { api, del, post } from '../api'
 import { useAuth } from '../store'
-import { Btn, Card, CardTitle, PageHeader } from '../components/ui'
+import { Btn, Card, CardTitle, Field, input, PageHeader } from '../components/ui'
 import GoogleButton from '../components/GoogleButton'
 
 interface Link { provider: string; email: string; linkedAt: string }
@@ -15,6 +15,14 @@ export default function SettingsPage() {
   const load = useCallback(() => api<Link[]>('/auth/links').then(setLinks).catch(() => undefined), [])
   useEffect(() => { load() }, [load])
   const g = links.find((l) => l.provider === 'GOOGLE')
+  const [pw, setPw] = useState({ current: '', next: '', again: '' })
+  const [pwMsg, setPwMsg] = useState('')
+  async function changePw() {
+    setPwMsg('')
+    if (pw.next !== pw.again) { setPwMsg('새 비밀번호가 서로 다릅니다'); return }
+    try { await post('/auth/password', { current: pw.current, next: pw.next }); setPw({ current: '', next: '', again: '' }); setPwMsg('비밀번호를 바꿨습니다') }
+    catch (e) { setPwMsg((e as Error).message) }
+  }
 
   async function link(credential: string) {
     setMsg('')
@@ -37,6 +45,18 @@ export default function SettingsPage() {
           <CardTitle>내 정보</CardTitle>
           <div className="px-5 py-2">
             {row('이름', user.name)}{row('사번', user.employeeNo)}{row('병동', `${user.wardId}병동`)}{row('역할', user.role === 'HEAD' ? '수간호사' : '간호사')}
+          </div>
+        </Card>
+        <Card>
+          <CardTitle>비밀번호 변경</CardTitle>
+          <div className="grid gap-4 p-5 sm:grid-cols-3">
+            <Field label="현재 비밀번호"><input className={input} type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+            <Field label="새 비밀번호" hint="8자 이상, 영문 · 숫자 포함"><input className={input} type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field label="새 비밀번호 확인"><input className={input} type="password" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} /></Field>
+          </div>
+          <div className="flex items-center gap-3 border-t border-line px-5 py-3">
+            <Btn onClick={changePw} disabled={!pw.current || !pw.next}>변경</Btn>
+            {pwMsg && <span className="text-sm text-sub">{pwMsg}</span>}
           </div>
         </Card>
         <Card>

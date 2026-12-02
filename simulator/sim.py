@@ -197,6 +197,30 @@ class Pole:
                                        "rssi": self.rssi + int(self.rng.integers(-3, 4)), "ch": chs})
 
 
+class HttpTransport:
+    """MQTT 대신 HTTPS로 서버(/api/v1/device)에 보낸다 — 서버리스 배포용. 응답의 cmds 를 폴대에 전달."""
+
+    def __init__(self, base: str, key: str, poles: dict):
+        from concurrent.futures import ThreadPoolExecutor
+        self.base, self.key, self.poles = base.rstrip("/"), key, poles
+        self.pool = ThreadPoolExecutor(max_workers=8)
+
+    def publish(self, topic, body, qos=0, retain=False):
+        _, _, _, pid, kind = topic.split("/")
+        self.pool.submit(self._post, pid, kind, body)
+
+    def _post(self, pid, kind, body):
+        import urllib.request
+        req = urllib.request.Request(f"{self.base}/api/v1/device/{pid}/{kind}", data=body.encode(), method="POST",
+                                     headers={"Content-Type": "application/json", "X-Device-Key": self.key})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                for cmd in json.loads(r.read() or b"{}").get("cmds", []):
+                    self.poles[pid].on_cmd(cmd)
+        except Exception as e:  # noqa: BLE001
+            log(pid, f"전송 실패 {kind}: {e}")
+
+
 def log(pid, msg):
     print(time.strftime("%H:%M:%S"), f"[{pid}]", msg, flush=True)
 
@@ -216,8 +240,11 @@ def run(args):
     ids = args.poles or [f"IVP-3A-{i:02d}" for i in range(1, 10)]
     poles: dict[str, Pole] = {}
 
-    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"infu-sim-{random.randint(0, 99999)}")
-    if args.user: c.username_pw_set(args.user, args.password)
+    if args.http:
+        c = HttpTransport(args.http, args.key or "", poles)
+    else:
+        c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"infu-sim-{random.randint(0, 99999)}")
+        if args.user: c.username_pw_set(args.user, args.password)
 
     def on_connect(cl, *_):
         cl.subscribe(f"{PREFIX}/+/cmd", qos=1)
@@ -236,14 +263,19 @@ def run(args):
         if parts[-1] == "cmd": p.on_cmd(d)
         elif parts[-1] == "inject": p.inject(d)
 
-    c.on_connect, c.on_message = on_connect, on_message
+    if not args.http:
+        c.on_connect, c.on_message = on_connect, on_message
     for pid in ids:
         # 각 폴대는 LWT를 따로 가질 수 없어(클라이언트 1개) 종료 시 offline을 직접 보낸다
         poles[pid] = Pole(pid, c, np.random.default_rng(rng.integers(1 << 31)), W, args.speed,
                           low_bag=(pid == "IVP-3A-09"))
-    host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
-    c.connect(host, int(port), keepalive=20)
-    c.loop_start()
+    if args.http:
+        for p in poles.values(): p.online()
+        log("sim", f"HTTPS 전송 → {args.http} · 폴대 {len(poles)}대")
+    else:
+        host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
+        c.connect(host, int(port), keepalive=20)
+        c.loop_start()
 
     sched = sorted(DEMO) if args.scenario == "demo" else []
     t, step_dt = 0, 1.0 / args.speed
@@ -264,7 +296,8 @@ def run(args):
     finally:
         for p in poles.values():
             p.publish("status", {"online": False, "fw": FW, "boot": p.boot}, qos=1, retain=True)
-        time.sleep(0.3); c.loop_stop(); c.disconnect()
+        time.sleep(0.3)
+        if not args.http: c.loop_stop(); c.disconnect()
 
 
 def inject(args):
@@ -281,6 +314,8 @@ def inject(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--broker", default="localhost:1883")
+    ap.add_argument("--http", help="MQTT 대신 HTTPS 서버 주소 (예: https://infutech-server.vercel.app)")
+    ap.add_argument("--key", help="장치 키 (서버의 DEVICE_KEY)")
     ap.add_argument("--user"); ap.add_argument("--password")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("run"); i = sub.add_parser("inject")

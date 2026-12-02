@@ -2,6 +2,9 @@ package com.infuretro.server.config;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.Base64;
+import org.springframework.jdbc.core.JdbcTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.SecretKey;
@@ -17,8 +20,11 @@ public class JwtService {
     private final JwtDecoder decoder;
     private final Duration ttl;
 
-    public JwtService(AppProperties props) {
-        byte[] key = props.jwt().secret().getBytes(StandardCharsets.UTF_8);
+    /** 서명 키: JWT_SECRET(32바이트 이상)이 있으면 그것, 없으면 DB(app_secret)에 한 번 만들어 둔 값을 모든 인스턴스가 공유한다. */
+    public JwtService(AppProperties props, JdbcTemplate db) {
+        String configured = props.jwt().secret();
+        byte[] key = configured == null || configured.isBlank() ? sharedSecret(db).getBytes(StandardCharsets.UTF_8)
+                : configured.getBytes(StandardCharsets.UTF_8);
         if (key.length < 32) throw new IllegalStateException("infu.jwt.secret 은 32바이트 이상이어야 합니다");
         SecretKey sk = new SecretKeySpec(key, "HmacSHA256");
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(sk));
@@ -36,4 +42,11 @@ public class JwtService {
     }
 
     public JwtDecoder decoder() { return decoder; }
+
+    private static String sharedSecret(JdbcTemplate db) {
+        byte[] b = new byte[48]; new SecureRandom().nextBytes(b);
+        db.update("INSERT INTO app_secret (name, value) VALUES ('jwt', ?) ON CONFLICT (name) DO NOTHING",
+                Base64.getUrlEncoder().withoutPadding().encodeToString(b));
+        return db.queryForObject("SELECT value FROM app_secret WHERE name = 'jwt'", String.class);
+    }
 }

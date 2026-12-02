@@ -5,11 +5,29 @@ import { startDemo } from './demo/server'
 import type { AlertView, BedView, Overview } from './types'
 import { alarm } from './sound'
 
-/** STOMP(WebSocket) 실시간 연결. 끊기면 자동 재접속하고, 다시 붙으면 전체 상태를 새로 받는다. */
+/**
+ * 실시간 갱신: STOMP(WebSocket)가 붙으면 그것으로, 안 붙으면(서버리스 배포 등) 3초 폴링으로 대신한다.
+ * 폴링에서도 새 알림이 생기면 알림음을 울린다.
+ */
 let client: Client | undefined
+let poller: ReturnType<typeof setInterval> | undefined
+let wsUp = false
 
 export async function refresh() {
   useWard.getState().setOverview(await api<Overview>('/ward/overview'))
+}
+
+async function poll() {
+  if (wsUp) return
+  const before = new Set(useWard.getState().alerts.map((a) => a.id))
+  try {
+    await refresh()
+    const st = useWard.getState()
+    st.setLive(true); st.setMode('poll')
+    st.alerts.filter((a) => a.status === 'OPEN' && !before.has(a.id)).forEach((a) => alarm(a))
+  } catch {
+    useWard.getState().setLive(false)
+  }
 }
 
 export function connectLive() {
@@ -24,13 +42,16 @@ export function connectLive() {
     })
     return
   }
+  poller = setInterval(poll, 3000)
+  poll()
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   client = new Client({
     brokerURL: `${proto}://${location.host}/ws`,
     connectHeaders: { Authorization: `Bearer ${token}` },
     reconnectDelay: 3000, heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
     onConnect: () => {
-      useWard.getState().setLive(true)
+      wsUp = true
+      useWard.getState().setLive(true); useWard.getState().setMode('ws')
       refresh().catch(() => undefined)
       client!.subscribe(`/topic/ward/${user.wardId}`, (m) => {
         const d = JSON.parse(m.body) as { type: string; bed: BedView }
@@ -43,13 +64,15 @@ export function connectLive() {
         if (d.alert.status === 'OPEN' && (isNew || d.type === 'renotify' || d.type === 'escalated' || d.type === 'repeat')) alarm(d.alert)
       })
     },
-    onWebSocketClose: () => useWard.getState().setLive(false),
-    onStompError: () => useWard.getState().setLive(false),
+    onWebSocketClose: () => { wsUp = false },
+    onStompError: () => { wsUp = false },
   })
   client.activate()
 }
 
 export function disconnectLive() {
   client?.deactivate(); client = undefined
+  if (poller) clearInterval(poller)
+  poller = undefined; wsUp = false
   useWard.getState().setLive(false)
 }

@@ -3,6 +3,7 @@ package com.infuretro.server.mqtt;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.infuretro.server.config.AppProperties;
+import com.infuretro.server.service.DeviceCommandQueue;
 import com.infuretro.server.service.DeviceIngestService;
 import jakarta.annotation.PreDestroy;
 import java.nio.charset.StandardCharsets;
@@ -30,16 +31,18 @@ public class MqttGateway implements MqttCallbackExtended {
     private final AppProperties.Mqtt cfg;
     private final ObjectMapper json;
     private final DeviceIngestService ingest;
+    private final DeviceCommandQueue queue;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> new Thread(r, "mqtt-ingest"));
     private EmbeddedBroker broker;
     private MqttClient client;
 
-    public MqttGateway(AppProperties props, ObjectMapper json, @Lazy DeviceIngestService ingest) {
-        this.cfg = props.mqtt(); this.json = json; this.ingest = ingest;
+    public MqttGateway(AppProperties props, ObjectMapper json, @Lazy DeviceIngestService ingest, @Lazy DeviceCommandQueue queue) {
+        this.cfg = props.mqtt(); this.json = json; this.ingest = ingest; this.queue = queue;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() throws Exception {
+        if (!cfg.enabled()) { log.info("MQTT 꺼짐 — 장치는 HTTPS(/api/v1/device)로 연결, 명령은 대기열로 전달"); return; }
         if (cfg.embeddedBroker()) broker = new EmbeddedBroker(cfg);
         client = new MqttClient(cfg.url(), cfg.clientId(), new MemoryPersistence());
         client.setCallback(this);
@@ -99,10 +102,10 @@ public class MqttGateway implements MqttCallbackExtended {
         });
     }
 
-    /** 장치 명령 발행. 연결이 끊겨 있으면 false. */
+    /** 장치 명령 전달. MQTT가 연결돼 있으면 발행, 아니면 HTTPS 장치용 대기열에 넣는다. */
     public boolean command(String poleId, Map<String, Object> cmd) {
         try {
-            if (client == null || !client.isConnected()) return false;
+            if (client == null || !client.isConnected()) { queue.push(poleId, cmd); return true; }
             MqttMessage m = new MqttMessage(json.writeValueAsString(cmd).getBytes(StandardCharsets.UTF_8));
             m.setQos(1);
             client.publish(cfg.topicPrefix() + "/" + poleId + "/cmd", m);
@@ -113,7 +116,8 @@ public class MqttGateway implements MqttCallbackExtended {
         }
     }
 
-    public boolean connected() { return client != null && client.isConnected(); }
+    /** 장치 경로가 살아 있나: MQTT 연결 또는 HTTPS 수신이 열려 있으면 true */
+    public boolean connected() { return (client != null && client.isConnected()) || queue.ingestOpen(); }
 
     @Override public void connectionLost(Throwable cause) { log.warn("MQTT 연결 끊김: {}", cause.toString()); }
     @Override public void deliveryComplete(IMqttDeliveryToken token) { }

@@ -48,6 +48,3 @@ tasks.named('test') {
 }
 
 // 장치와 같은 CNN 가중치를 서버에 넣는다 (서버 재검증용)
-processResources {
-    from('../ml/artifacts/model.json')
-}

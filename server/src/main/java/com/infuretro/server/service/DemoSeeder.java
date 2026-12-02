@@ -37,10 +37,16 @@ public class DemoSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (!props.seedDemo() || wards.count() > 0) return;
+        if (wards.count() == 0) {
+            if (props.seedDemo()) seedDemo();
+            else seedStructure();
+        }
+        seedAdmin();
+    }
+
+    /** 운영 기본 구조: 병동 · 병실 · 침상 · 폴대만 (환자 · 처방은 간호사가 등록) */
+    private Bed[] seedStructure() {
         Ward w = new Ward(); w.id = "3A"; w.name = "내과 3A병동"; wards.save(w);
-        Nurse head = nurse("N1001", "김수연", Nurse.Role.HEAD), n2 = nurse("N1002", "이하늘", Nurse.Role.NURSE),
-              n3 = nurse("N1003", "박지민", Nurse.Role.NURSE);
         Bed[] bs = new Bed[12];
         for (int r = 0; r < 2; r++) {
             Room room = new Room(); room.wardId = "3A"; room.name = (301 + r) + "A"; rooms.save(room);
@@ -52,6 +58,23 @@ public class DemoSeeder implements ApplicationRunner {
         for (int i = 0; i < 10; i++) {
             Pole p = new Pole(); p.id = String.format("IVP-3A-%02d", i + 1); p.wardId = "3A"; p.bed = bs[i]; poles.save(p);
         }
+        log.info("기본 구조 생성: 병동 3A, 침상 12, 폴대 10");
+        return bs;
+    }
+
+    /** 간호사 계정이 하나도 없으면 ADMIN_PASSWORD 로 수간호사(관리자) N1001 을 만든다. 비밀번호는 환경변수에만 있다. */
+    private void seedAdmin() {
+        if (nurses.count() > 0) return;
+        String pw = props.adminPassword();
+        if (pw == null || pw.length() < 8) { log.warn("간호사 계정 없음 — ADMIN_PASSWORD(8자 이상)를 설정하면 관리자 N1001 이 만들어집니다"); return; }
+        nurse("N1001", "관리자", Nurse.Role.HEAD, pw);
+        log.info("관리자 계정 N1001 생성 (로그인 후 [계정 · 설정]에서 비밀번호 변경)");
+    }
+
+    private void seedDemo() {
+        Bed[] bs = seedStructure();
+        Nurse head = nurse("N1001", "김수연", Nurse.Role.HEAD, "infu1234"), n2 = nurse("N1002", "이하늘", Nurse.Role.NURSE, "infu1234"),
+              n3 = nurse("N1003", "박지민", Nurse.Role.NURSE, "infu1234");
         String[][] people = {
             {"김영희", "1948-03-02", "F"}, {"이철수", "1955-11-21", "M"}, {"박민준", "2016-07-14", "M"},
             {"최지은", "1990-01-09", "F"}, {"정우성", "1972-05-30", "M"}, {"한소윤", "1939-12-25", "F"},
@@ -90,9 +113,9 @@ public class DemoSeeder implements ApplicationRunner {
         log.info("시연 데이터 생성: 병동 3A, 침상 12, 환자 {}, 폴대 10", people.length);
     }
 
-    private Nurse nurse(String no, String name, Nurse.Role role) {
+    private Nurse nurse(String no, String name, Nurse.Role role, String password) {
         Nurse n = new Nurse(); n.employeeNo = no; n.name = name; n.role = role; n.wardId = "3A";
-        n.passwordHash = enc.encode("infu1234");
+        n.passwordHash = enc.encode(password);
         return nurses.save(n);
     }
 }

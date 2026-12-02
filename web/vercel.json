@@ -6,7 +6,11 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
-      "source": "/((?!assets/|google-g.svg|favicon.svg).*)",
+      "source": "/api/:path*",
+      "destination": "https://infutech-server.vercel.app/api/:path*"
+    },
+    {
+      "source": "/((?!assets/|google-g.svg|favicon.svg|api/).*)",
       "destination": "/index.html"
     }
   ],

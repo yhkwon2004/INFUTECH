@@ -81,7 +81,7 @@ export default function Login() {
             </button>
           </form>
         </div>
-        <p className="mt-5 text-center text-xs text-off">{DEMO ? '데모 모드 — 서버 없이 브라우저 안 가상 병동으로 동작합니다' : ''}<br />시연 계정 N1001(수간호사) · N1002 · N1003 / infu1234</p>
+        {DEMO && <p className="mt-5 text-center text-xs text-off">데모 모드 — 서버 없이 브라우저 안 가상 병동으로 동작합니다<br />시연 계정 N1001(수간호사) · N1002 · N1003 / infu1234</p>}
       </div>
     </div>
   )

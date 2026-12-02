@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8081}
+  port: ${PORT:${SERVER_PORT:8081}}     # Vercel 컨테이너는 PORT 를 준다
 
 spring:
   application.name: infu-retro-server
@@ -7,12 +7,21 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/infu}
     username: ${DB_USER:infu}
     password: ${DB_PASSWORD:infu}
+    # Vercel: Supabase 연동 변수(POSTGRES_URL_NON_POOLING)가 있으면 DatabaseUrlEnvironment 가 위 세 값을 덮어쓴다
+    hikari:
+      schema: ${DB_SCHEMA:public}
+      maximum-pool-size: ${DB_POOL:10}
+      minimum-idle: 1
   jpa:
     open-in-view: false
     hibernate.ddl-auto: validate
     properties.hibernate.jdbc.time_zone: UTC
+    properties.hibernate.default_schema: ${DB_SCHEMA:public}
   flyway:
     enabled: true
+    schemas: ${DB_SCHEMA:public}
+    default-schema: ${DB_SCHEMA:public}
+    create-schemas: true
   jackson:
     default-property-inclusion: non_null
     serialization.write-dates-as-timestamps: false
@@ -22,11 +31,13 @@ management:
 
 infu:
   jwt:
-    # 운영에서는 반드시 32바이트 이상 비밀값을 환경변수로 넣는다
-    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+    # 비워 두면 서버가 DB(app_secret)에 무작위 키를 한 번 만들어 모든 인스턴스가 공유한다
+    secret: ${JWT_SECRET:}
     ttl-hours: 12
   cors-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:*,http://localhost:*}
   mqtt:
+    # 서버리스(Vercel)에서는 false — 장치는 HTTPS /api/v1/device 로 붙는다
+    enabled: ${MQTT_ENABLED:true}
     url: ${MQTT_URL:tcp://localhost:1883}
     username: ${MQTT_USER:}
     password: ${MQTT_PASSWORD:}
@@ -47,6 +58,12 @@ infu:
   push:
     fcm-credentials: ${FCM_CREDENTIALS:}   # 서비스 계정 JSON 경로 (비우면 푸시는 로그만)
   seed-demo: ${SEED_DEMO:true}
+  # 간호사 계정이 하나도 없을 때 관리자 N1001 을 이 비밀번호로 만든다 (운영: 환경변수로만)
+  admin-password: ${ADMIN_PASSWORD:}
+  device:
+    # 보드를 연결할 때까지 닫아 둔다 (true 로 바꾸고 DEVICE_KEY 를 넣으면 열림)
+    ingest-enabled: ${DEVICE_INGEST_ENABLED:false}
+    key: ${DEVICE_KEY:}
   google:
     # Google Cloud 콘솔 → OAuth 클라이언트 ID(웹). 비우면 구글 로그인 버튼이 꺼진다.
     client-id: ${GOOGLE_CLIENT_ID:}

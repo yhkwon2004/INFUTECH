@@ -17,6 +17,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const user = useAuth((s) => s.user)!
   const logout = useAuth((s) => s.logout)
   const live = useWard((s) => s.live)
+  const mode = useWard((s) => s.mode)
   const open = useWard((s) => s.alerts.filter((a) => a.status === 'OPEN' && a.severity !== 'INFO').length)
   const soundOn = useWard((s) => s.soundOn)
   const toggleSound = useWard((s) => s.toggleSound)
@@ -79,7 +80,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} className="text-off" />}
             </button>
             <span className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${live ? 'border-line text-ink' : 'border-danger/40 bg-danger-soft text-danger'}`}>
-              <i className={`h-2 w-2 rounded-full ${live ? 'bg-ok' : 'bg-danger'}`} />{live ? '실시간 연결' : '재연결 중'}
+              <i className={`h-2 w-2 rounded-full ${live ? 'bg-ok' : 'bg-danger'}`} />{!live ? '재연결 중' : mode === 'poll' ? '자동 갱신 · 3초' : '실시간 연결'}
             </span>
           </div>
         </header>

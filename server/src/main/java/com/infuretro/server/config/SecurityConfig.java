@@ -30,10 +30,10 @@ public class SecurityConfig {
             .cors(c -> {})
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
-                .requestMatchers("/api/v1/auth/login", "/api/v1/auth/patient-login", "/api/v1/auth/google", "/api/v1/auth/providers", "/ws/**", "/actuator/health").permitAll()
+                .requestMatchers("/api/v1/auth/login", "/api/v1/auth/patient-login", "/api/v1/auth/google", "/api/v1/auth/providers", "/api/v1/device/**", "/ws/**", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .requestMatchers("/api/v1/me/**").hasRole("PATIENT")
-                .requestMatchers("/api/v1/auth/me", "/api/v1/auth/links", "/api/v1/auth/links/**").authenticated()
+                .requestMatchers("/api/v1/auth/me", "/api/v1/auth/password", "/api/v1/auth/links", "/api/v1/auth/links/**").authenticated()
                 .requestMatchers("/api/v1/**").hasAnyRole("NURSE", "HEAD")
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(jwt.decoder()).jwtAuthenticationConverter(conv)));

@@ -10,7 +10,7 @@ services:
     ports: ["1883:1883"]
     volumes: [./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro, mqttdata:/mosquitto/data]
   server:
-    build: { context: ., dockerfile: server/Dockerfile }
+    build: ./server
     environment:
       DB_URL: jdbc:postgresql://db:5432/infu
       DB_PASSWORD: ${DB_PASSWORD:-infu}

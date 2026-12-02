@@ -44,6 +44,7 @@ public class AuthController {
     public record NurseLogin(@NotBlank String employeeNo, @NotBlank String password, String googleCredential) {}
     public record PatientLogin(@NotBlank String phone, @NotBlank String pin, String googleCredential) {}
     public record GoogleLogin(@NotBlank String credential) {}
+    public record PasswordChange(@NotBlank String current, @NotBlank String next) {}
 
     /** 화면이 어떤 로그인 버튼을 보여 줄지 */
     @GetMapping("/providers")
@@ -95,6 +96,20 @@ public class AuthController {
 
     @GetMapping("/me")
     public CurrentUser me(Authentication auth) { return CurrentUser.of(auth); }
+
+    /** 간호사 비밀번호 변경 (8자 이상, 영문 · 숫자 포함) */
+    @PostMapping("/password")
+    @Transactional
+    public void changePassword(@Valid @RequestBody PasswordChange r, Authentication auth) {
+        CurrentUser u = CurrentUser.of(auth);
+        if (!u.isNurse()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "간호사 계정만 변경할 수 있습니다");
+        Nurse n = nurses.findById(u.id()).orElseThrow();
+        if (!enc.matches(r.current(), n.passwordHash)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "현재 비밀번호가 맞지 않습니다");
+        if (r.next().length() < 8 || !r.next().matches(".*[A-Za-z].*") || !r.next().matches(".*\\d.*"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호는 8자 이상, 영문과 숫자를 포함해야 합니다");
+        n.passwordHash = enc.encode(r.next());
+        nurses.save(n);
+    }
 
     /** 내 계정에 연결된 소셜 계정 */
     @GetMapping("/links")
