@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, Users, Volume2, VolumeX, Wifi, WifiOff, X } from 'lucide-react'
+import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, Users, Volume2, VolumeX, X } from 'lucide-react'
 import { useAuth, useWard } from '../store'
+import { DEMO } from '../api'
 
 const NAV = [
   { to: '/', label: '병동 전체', icon: LayoutGrid },
@@ -63,18 +64,25 @@ export default function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-line bg-white/80 px-4 py-3 backdrop-blur lg:hidden">
-          <button onClick={() => setMenu(true)} className="rounded-lg p-2 hover:bg-line/60"><Menu /></button>
-          <span className="font-bold">INFU RETRO</span>
+        {/* 상단 바: 모바일 메뉴 · 데모 안내 · 알림음 · 실시간 연결 (모든 페이지 공통) */}
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-4 lg:px-8">
+          <button onClick={() => setMenu(true)} className="-ml-2 rounded-lg p-2 hover:bg-canvas lg:hidden" aria-label="메뉴"><Menu size={20} /></button>
+          <span className="text-sm font-bold lg:hidden">INFU RETRO</span>
+          {DEMO && (
+            <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
+              <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
+              실제 장치가 아닌 가상 병동 · 약 4분 30초마다 호출 → 급속 의심 → 폐색 의심이 반복됩니다
+            </span>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            <button onClick={toggleSound} className="grid h-9 w-9 place-items-center rounded-lg border border-line hover:bg-canvas" title={soundOn ? '알림음 끄기' : '알림음 켜기'} aria-label="알림음">
+              {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} className="text-off" />}
+            </button>
+            <span className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold ${live ? 'border-line text-ink' : 'border-danger/40 bg-danger-soft text-danger'}`}>
+              <i className={`h-2 w-2 rounded-full ${live ? 'bg-ok' : 'bg-danger'}`} />{live ? '실시간 연결' : '재연결 중'}
+            </span>
+          </div>
         </header>
-        <div className="pointer-events-none fixed right-4 top-4 z-30 hidden gap-2 lg:flex">
-          <button onClick={toggleSound} className="pointer-events-auto rounded-full border border-line bg-white p-2.5 shadow-sm hover:bg-canvas" title={soundOn ? '알림음 끄기' : '알림음 켜기'}>
-            {soundOn ? <Volume2 size={18} /> : <VolumeX size={18} className="text-sub" />}
-          </button>
-          <span className={`pointer-events-auto flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold shadow-sm ${live ? 'border-line bg-white text-ok' : 'border-danger/40 bg-danger-soft text-danger'}`}>
-            {live ? <Wifi size={16} /> : <WifiOff size={16} />}{live ? '실시간 연결' : '연결 끊김 · 재연결 중'}
-          </span>
-        </div>
         <main className="flex-1 overflow-y-auto">{children}</main>
       </div>
     </div>

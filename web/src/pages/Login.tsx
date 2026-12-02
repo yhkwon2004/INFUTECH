@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Droplet, Link2, Loader2 } from 'lucide-react'
-import { ApiError, post } from '../api'
+import { ApiError, DEMO, post } from '../api'
 import { useAuth } from '../store'
 import { input } from '../components/ui'
 import GoogleButton from '../components/GoogleButton'
@@ -11,8 +11,8 @@ type Session = { token: string; user: User }
 /** 로그인: 사번 · 비밀번호 + 구글. 구글 계정이 아직 연결 안 됐으면 사번으로 한 번 로그인할 때 함께 연결한다. */
 export default function Login() {
   const login = useAuth((s) => s.login)
-  const [no, setNo] = useState('')
-  const [pw, setPw] = useState('')
+  const [no, setNo] = useState(DEMO ? 'N1001' : '')
+  const [pw, setPw] = useState(DEMO ? 'infu1234' : '')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<{ credential: string; email: string }>()   // 연결 대기 중인 구글 계정
@@ -81,7 +81,7 @@ export default function Login() {
             </button>
           </form>
         </div>
-        <p className="mt-5 text-center text-xs text-off">시연 계정 N1001(수간호사) · N1002 · N1003 / infu1234</p>
+        <p className="mt-5 text-center text-xs text-off">{DEMO ? '데모 모드 — 서버 없이 브라우저 안 가상 병동으로 동작합니다' : ''}<br />시연 계정 N1001(수간호사) · N1002 · N1003 / infu1234</p>
       </div>
     </div>
   )

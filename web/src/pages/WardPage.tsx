@@ -50,7 +50,7 @@ export default function WardPage() {
   if (!o) return <div className="p-10 text-sub">불러오는 중…</div>
   const c = o.counts
   return (
-    <div className="mx-auto max-w-[1600px] p-4 lg:p-8">
+    <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
       <PageHeader title="병동 현황" sub={`${o.wardName} · ${now.toLocaleString('ko-KR', { dateStyle: 'full', timeStyle: 'short' })}`} />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">

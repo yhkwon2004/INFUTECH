@@ -1,6 +1,7 @@
 import { Client } from '@stomp/stompjs'
 import { useAuth, useWard } from './store'
-import { api } from './api'
+import { api, DEMO } from './api'
+import { startDemo } from './demo/server'
 import type { AlertView, BedView, Overview } from './types'
 import { alarm } from './sound'
 
@@ -14,6 +15,15 @@ export async function refresh() {
 export function connectLive() {
   const { token, user } = useAuth.getState()
   if (!token || !user || client) return
+  if (DEMO) {
+    useWard.getState().setLive(true)
+    refresh().catch(() => undefined)
+    startDemo({
+      bed: (b) => useWard.getState().upsertBed(b),
+      alert: (a, ev) => { useWard.getState().upsertAlert(a); if (ev === 'created' && a.status === 'OPEN') alarm(a) },
+    })
+    return
+  }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
   client = new Client({
     brokerURL: `${proto}://${location.host}/ws`,

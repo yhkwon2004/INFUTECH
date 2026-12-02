@@ -19,7 +19,7 @@ export default function PolesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl p-4 lg:p-8">
+    <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
       <PageHeader title="IV 폴대" sub={`4채널 로드셀 장치 · 온라인 ${rows.filter((r) => r.pole.online).length}/${rows.length}`} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {rows.map(({ pole: p, bed }) => {

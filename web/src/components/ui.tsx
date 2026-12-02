@@ -63,7 +63,7 @@ export function Empty({ icon, text }: { icon: ReactNode; text: string }) {
 /** 페이지 제목 — 모든 화면 같은 크기 · 간격 */
 export function PageHeader({ title, sub, right }: { title: string; sub?: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3 lg:pr-72">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 className="text-2xl font-bold text-ink">{title}</h1>
         {sub && <p className="mt-1 text-sm text-sub">{sub}</p>}

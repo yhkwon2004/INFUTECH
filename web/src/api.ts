@@ -1,4 +1,8 @@
 import { useAuth } from './store'
+import { DemoError, demoApi } from './demo/server'
+
+/** VITE_DEMO=1 빌드: 서버 없이 브라우저 안 데모 병동으로 동작 (Vercel 미리보기) */
+export const DEMO = import.meta.env.VITE_DEMO === '1'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body?: Record<string, unknown>) { super(message) }
@@ -6,6 +10,17 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const token = useAuth.getState().token
+  if (DEMO) {
+    await new Promise((r) => setTimeout(r, 120))
+    try { return demoApi(init.method ?? 'GET', path, init.json as Record<string, unknown> | undefined, token) as T }
+    catch (e) {
+      if (e instanceof DemoError) {
+        if (e.status === 401 && token) useAuth.getState().logout()
+        throw new ApiError(e.status, e.message, e.body)
+      }
+      throw e
+    }
+  }
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) }
   if (token) headers.Authorization = `Bearer ${token}`
   let body = init.body

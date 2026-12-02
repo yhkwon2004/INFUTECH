@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Brain, Printer } from 'lucide-react'
+import { BarChart3, Brain, Printer } from 'lucide-react'
 import { api } from '../api'
 import { useWard } from '../store'
-import { Btn, Card, CardTitle, PageHeader } from '../components/ui'
+import { Btn, Card, CardTitle, Empty, PageHeader } from '../components/ui'
 import type { Workload } from '../types'
 
 interface Stats {
@@ -25,7 +25,7 @@ export default function StatsPage() {
   }, [])
   const data = Object.entries(s?.alertsByType ?? {}).map(([k, v]) => ({ name: TYPE[k] ?? k, v }))
   return (
-    <div className="mx-auto max-w-6xl p-4 lg:p-8">
+    <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
       <PageHeader title="통계 · 일일 보고서" sub={`${o?.wardName ?? ''} · ${new Date().toLocaleDateString('ko-KR', { dateStyle: 'full' })}`}
         right={<Btn kind="ghost" onClick={() => print()}><Printer size={16} />인쇄</Btn>} />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -38,9 +38,11 @@ export default function StatsPage() {
         <Card>
           <CardTitle>알림 유형별 (오늘)</CardTitle>
           <div className="h-72 p-4">
-            <ResponsiveContainer>
-              <BarChart data={data} margin={{ top: 20 }}><CartesianGrid vertical={false} stroke="#e5e7eb" /><XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} width={28} tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><Tooltip cursor={{ fill: '#f7f8fa' }} /><Bar dataKey="v" name="건수" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={40} /></BarChart>
-            </ResponsiveContainer>
+            {data.length === 0 ? <Empty icon={<BarChart3 size={32} />} text="오늘은 아직 알림이 없습니다" /> : (
+              <ResponsiveContainer>
+                <BarChart data={data} margin={{ top: 20 }}><CartesianGrid vertical={false} stroke="#e5e7eb" /><XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} width={28} tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><Tooltip cursor={{ fill: '#f7f8fa' }} /><Bar dataKey="v" name="건수" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={40} /></BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </Card>
         <Card>
@@ -51,7 +53,12 @@ export default function StatsPage() {
               {w.map((n) => (
                 <tr key={n.nurseId} className="border-t border-line align-top">
                   <td className="px-4 py-2.5"><b>{n.name}</b> <span className="text-xs text-sub">{n.role === 'HEAD' ? '수간호사' : ''}</span>
-                    {n.upcoming.length > 0 && <div className="mt-1 text-xs text-warn">{n.upcoming.join(' / ')}</div>}</td>
+                    {n.upcoming.length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {[...new Set(n.upcoming.map((u) => u.split(" · ")[0]))].slice(0, 3).map((u) => <span key={u} className="max-w-full truncate rounded bg-canvas px-1.5 py-0.5 text-xs text-sub">{u.split(' · ')[0]}</span>)}
+                        {n.upcoming.length > 3 && <span className="px-1 text-xs text-sub">+{n.upcoming.length - 3}</span>}
+                      </div>
+                    )}</td>
                   <td className="tabular px-4 py-2.5">{n.patients}</td>
                   <td className="tabular px-4 py-2.5 font-bold text-danger">{n.urgent}</td>
                   <td className="tabular px-4 py-2.5 text-warn">{n.within30}</td>

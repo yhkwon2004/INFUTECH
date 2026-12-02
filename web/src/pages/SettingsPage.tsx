@@ -30,7 +30,7 @@ export default function SettingsPage() {
     <div className="flex justify-between border-b border-line py-3 text-sm last:border-0"><span className="text-sub">{k}</span><span className="font-semibold text-ink">{v}</span></div>
   )
   return (
-    <div className="mx-auto max-w-3xl p-4 lg:p-8">
+    <div className="mx-auto max-w-4xl p-4 lg:p-8">
       <PageHeader title="계정 · 설정" sub="로그인 방법을 관리합니다" />
       <div className="space-y-4">
         <Card>
