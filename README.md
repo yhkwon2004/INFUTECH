@@ -4,6 +4,10 @@
 **온디바이스 CNN 이상 탐지(급속 주입 · 폐색)**, 서버 · DB · 간호사 웹 대시보드 · 환자 앱으로 이루어진 병동 서비스입니다.
 설계 문서: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · 운영 배포: [`docs/DEPLOY.md`](docs/DEPLOY.md) · 디자인 규칙: [`docs/DESIGN.md`](docs/DESIGN.md) · 코드 지도: [`docs/CODEMAP.md`](docs/CODEMAP.md)
 
+**제품 소개 영상 (1분 38초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
+
+[![소개 영상](docs/media/infutech-intro-poster.jpg)](docs/media/infutech-intro.mp4)
+
 - **데모 대시보드** (서버 없이 브라우저 안 가상 병동): https://infutech-demo.vercel.app — 사번 `N1001` / `infu1234`
 - **실데이터 대시보드**: https://infutech-dashboard.vercel.app → 서버 https://infutech-server.vercel.app (Supabase DB). 계정 · 설정은 [`docs/DEPLOY.md`](docs/DEPLOY.md)
 - `main`에 push하면 바뀐 폴더의 Vercel 프로젝트만 자동으로 다시 배포됩니다.

@@ -1,0 +1,8 @@
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+:root { --brand:#2563eb; --navy:#0f1b33; --ink:#111827; --sub:#6b7280; --line:#e5e7eb; --canvas:#f7f8fa; --ok:#16a34a; --warn:#d97706; --danger:#dc2626; }
+* { box-sizing:border-box; margin:0; padding:0 }
+html,body { width:1600px; height:900px; overflow:hidden; font-family:"Pretendard Variable",Pretendard,sans-serif; letter-spacing:-0.01em; color:var(--ink); -webkit-font-smoothing:antialiased }
+.fade { opacity:0; animation:in .8s ease forwards } .d1{animation-delay:.3s}.d2{animation-delay:.9s}.d3{animation-delay:1.5s}.d4{animation-delay:2.1s}.d5{animation-delay:2.7s}
+@keyframes in { from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none} }
+.logo { width:72px; height:72px; border-radius:18px; background:var(--brand); display:grid; place-items:center }
+.chip { display:inline-block; padding:6px 14px; border-radius:999px; background:#eef3fe; color:var(--brand); font-weight:600; font-size:18px }

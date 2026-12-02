@@ -222,6 +222,25 @@ class HttpTransport:
             log(pid, f"전송 실패 {kind}: {e}")
 
 
+def start_control(poles: dict, port: int):
+    """HTTPS 모드에는 MQTT 브로커가 없으므로, 이상 주입은 로컬 제어 포트로 받는다 (127.0.0.1 전용)."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            p = poles.get(d.get("pole"))
+            if p: p.inject(d)
+            self.send_response(200 if p else 404); self.end_headers()
+
+        def log_message(self, *_): pass
+
+    srv = HTTPServer(("127.0.0.1", port), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log("sim", f"이상 주입 제어: http://127.0.0.1:{port}")
+
+
 def log(pid, msg):
     print(time.strftime("%H:%M:%S"), f"[{pid}]", msg, flush=True)
 
@@ -273,6 +292,7 @@ def run(args):
     if args.http:
         for p in poles.values(): p.online()
         log("sim", f"HTTPS 전송 → {args.http} · 폴대 {len(poles)}대")
+        start_control(poles, args.control_port)
     else:
         host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
         c.connect(host, int(port), keepalive=20)
@@ -302,6 +322,14 @@ def run(args):
 
 
 def inject(args):
+    try:                                        # HTTPS 모드 시뮬레이터면 로컬 제어 포트로
+        import urllib.request
+        d = {"pole": args.pole, "ch": args.ch, "kind": args.kind, "dur": args.dur}
+        if args.mag is not None: d["mag"] = args.mag
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{args.control_port}/", data=json.dumps(d).encode(), method="POST"), timeout=3)
+        print("주입:", d); return
+    except OSError:
+        pass                                    # 제어 포트가 없으면 MQTT 로
     host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
     c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     c.connect(host, int(port)); c.loop_start()
@@ -317,6 +345,7 @@ if __name__ == "__main__":
     ap.add_argument("--broker", default="localhost:1883")
     ap.add_argument("--http", help="MQTT 대신 HTTPS 서버 주소 (예: https://infutech-server.vercel.app)")
     ap.add_argument("--key", help="장치 키 (서버의 DEVICE_KEY)")
+    ap.add_argument("--control-port", type=int, default=8899, help="HTTPS 모드 이상 주입 제어 포트 (inject 에도 사용)")
     ap.add_argument("--user"); ap.add_argument("--password")
     sub = ap.add_subparsers(dest="cmd")
     r = sub.add_parser("run"); i = sub.add_parser("inject")

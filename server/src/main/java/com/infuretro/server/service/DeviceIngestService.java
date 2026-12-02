@@ -157,8 +157,10 @@ public class DeviceIngestService {
         Pole p = pole(poleId);
         boolean online = n.path("online").asBoolean(false);
         if (n.has("fw")) p.fw = n.get("fw").asText();
-        if (n.has("boot")) p.bootId = n.get("boot").asText();
-        boolean changed = p.online != online;
+        String boot = n.has("boot") ? n.get("boot").asText() : null;
+        boolean rebooted = boot != null && !boot.equals(p.bootId);   // 오프라인 감지 전에 재부팅한 경우도 재접속으로 본다
+        if (boot != null) p.bootId = boot;
+        boolean changed = p.online != online || (online && rebooted);
         p.online = online;
         if (online) p.lastSeenAt = Instant.now();
         poles.save(p);
