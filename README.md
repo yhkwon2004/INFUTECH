@@ -4,9 +4,9 @@
 **온디바이스 CNN 이상 탐지(급속 주입 · 폐색)**, 서버 · DB · 간호사 웹 대시보드 · 환자 앱으로 이루어진 병동 서비스입니다.
 설계 문서: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · 운영 배포: [`docs/DEPLOY.md`](docs/DEPLOY.md) · 디자인 규칙: [`docs/DESIGN.md`](docs/DESIGN.md) · 코드 지도: [`docs/CODEMAP.md`](docs/CODEMAP.md)
 
-**대시보드 데모** (서버 없이 가상 병동): https://infutech-demo.vercel.app · **실데이터 대시보드**: https://infutech-dashboard.vercel.app — 서버 없이 브라우저 안 가상 병동으로 동작합니다.
-사번 `N1001` / `infu1234`, 또는 'Google 계정으로 계속하기'(데모: 이메일만 입력 → 처음 한 번 사번으로 연결).
-`main`에 push하면 Vercel이 `web/`을 자동으로 다시 배포합니다.
+- **데모 대시보드** (서버 없이 브라우저 안 가상 병동): https://infutech-demo.vercel.app — 사번 `N1001` / `infu1234`
+- **실데이터 대시보드**: https://infutech-dashboard.vercel.app → 서버 https://infutech-server.vercel.app (Supabase DB). 계정 · 설정은 [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- `main`에 push하면 바뀐 폴더의 Vercel 프로젝트만 자동으로 다시 배포됩니다.
 
 | 폴더 | 내용 | 상태 |
 |---|---|---|
