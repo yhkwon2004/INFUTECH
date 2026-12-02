@@ -40,19 +40,19 @@ export default function PrescribeModal({ patientId, onClose }: { patientId: numb
             </select>
           </Field>
         </div>
-        <div className="flex gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+        <div className="flex gap-1 rounded-lg bg-line/60 p-1 text-sm">
           {[['rate', '유속 지정'], ['time', '투여 시간 지정'], ['auto', '자가측정']].map(([k, l]) => (
-            <button key={k} onClick={() => setF({ ...f, mode: k })} className={`flex-1 rounded-md py-2 ${f.mode === k ? 'bg-white font-semibold shadow-sm' : 'text-slate-500'}`}>{l}</button>
+            <button key={k} onClick={() => setF({ ...f, mode: k })} className={`flex-1 rounded-md py-2 ${f.mode === k ? 'bg-white font-semibold shadow-sm' : 'text-sub'}`}>{l}</button>
           ))}
         </div>
         {f.mode === 'rate' && <Field label="처방 유속 (mL/h)"><input className={input} type="number" value={f.rxRateMlh} onChange={set('rxRateMlh')} /></Field>}
         {f.mode === 'time' && <Field label="투여 시간 (시간)"><input className={input} type="number" step="0.5" value={f.hours} onChange={set('hours')} /></Field>}
-        {f.mode === 'auto' && <p className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700">처방 유속 없이 백을 걸면 장치가 처음 수 분간 실제 유속을 측정해 기준으로 삼고, 그 뒤부터 AI 이상 감시를 시작합니다.</p>}
+        {f.mode === 'auto' && <p className="rounded-lg bg-brand-soft p-3 text-sm text-brand-dark">처방 유속 없이 백을 걸면 장치가 처음 수 분간 실제 유속을 측정해 기준으로 삼고, 그 뒤부터 AI 이상 감시를 시작합니다.</p>}
         {rate > 0 && (
-          <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center">
-            <div><div className="text-xs text-slate-500">유속</div><div className="tabular font-bold">{rate.toFixed(1)} mL/h</div></div>
-            <div><div className="text-xs text-slate-500">점적수</div><div className="tabular font-bold">{gtt.toFixed(0)} gtt/분</div></div>
-            <div><div className="text-xs text-slate-500">예상 시간</div><div className="tabular font-bold">{(Number(f.volumeMl) / rate).toFixed(1)} 시간</div></div>
+          <div className="grid grid-cols-3 gap-2 rounded-xl bg-canvas p-3 text-center">
+            <div><div className="text-xs text-sub">유속</div><div className="tabular font-bold">{rate.toFixed(1)} mL/h</div></div>
+            <div><div className="text-xs text-sub">점적수</div><div className="tabular font-bold">{gtt.toFixed(0)} gtt/분</div></div>
+            <div><div className="text-xs text-sub">예상 시간</div><div className="tabular font-bold">{(Number(f.volumeMl) / rate).toFixed(1)} 시간</div></div>
           </div>
         )}
         <Field label="채널 (비우면 빈 갈고리 자동)">
@@ -60,7 +60,7 @@ export default function PrescribeModal({ patientId, onClose }: { patientId: numb
             <option value="">자동</option>{[1, 2, 3, 4].map((c) => <option key={c} value={c}>CH{c}</option>)}
           </select>
         </Field>
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && <p className="text-sm text-danger">{err}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Btn kind="ghost" onClick={onClose}>취소</Btn>
           <Btn onClick={save}>처방 저장 · 장치 전송</Btn>

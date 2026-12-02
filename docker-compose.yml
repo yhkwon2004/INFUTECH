@@ -18,6 +18,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET (32자 이상) 를 .env에 넣으세요}
       CORS_ORIGINS: http://localhost:8080,http://localhost:3000
       SEED_DEMO: ${SEED_DEMO:-true}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     ports: ["8081:8081"]
     depends_on: [db, mqtt]
   web:

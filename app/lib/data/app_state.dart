@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 import 'api.dart';
+import 'google_auth.dart';
 import 'models.dart';
 
 /// 앱 상태: 로그인 · 내 상태 · 알림 · 실시간 연결(STOMP). 연결이 끊기면 10초 폴링으로 대신한다.
@@ -16,17 +17,82 @@ class AppState extends ChangeNotifier {
   Timer? _poll;
   String? _lastColor;
 
+  // 구글 로그인 · 연결
+  bool googleOn = false;
+  String? pendingGoogle, pendingEmail; // 연결 대기 중인 구글 토큰 (휴대폰+PIN으로 한 번 로그인하면 연결)
+  String? googleEmail; // 내 계정에 연결된 구글
+  String? googleError;
+
   bool get loggedIn => api.token != null;
 
-  Future<void> init() async {
+  Future<void> init({required bool isWeb, required bool isIOS}) async {
     await api.load();
     ready = true;
     notifyListeners();
     if (loggedIn) _start();
+    await setupGoogle(isWeb: isWeb, isIOS: isIOS);
+  }
+
+  /// 서버에 구글 클라이언트 ID가 있으면 구글 로그인을 켠다
+  Future<void> setupGoogle({required bool isWeb, required bool isIOS}) async {
+    try {
+      final id = await api.googleClientId();
+      if (id.isEmpty) return;
+      await GoogleAuth.instance.init(id, isWeb: isWeb, isIOS: isIOS);
+      GoogleAuth.instance.credentials.listen(_onGoogle);
+      GoogleAuth.instance.errors.listen((e) {
+        googleError = e;
+        notifyListeners();
+      });
+      googleOn = true;
+      notifyListeners();
+    } catch (_) {/* 서버 미연결 — 아이디 로그인만 */}
+  }
+
+  Future<void> _onGoogle(String credential) async {
+    googleError = null;
+    try {
+      if (loggedIn) {
+        await api.linkGoogle(credential); // 로그인 상태: 내 계정에 연결
+        await loadGoogleLink();
+      } else {
+        await api.googleLogin(credential);
+        _start();
+      }
+    } on ApiException catch (e) {
+      if (e.code == 'NOT_LINKED') {
+        pendingGoogle = credential;
+        pendingEmail = e.body['email'] as String?;
+      } else {
+        googleError = e.message;
+      }
+    } catch (e) {
+      googleError = '$e';
+    }
+    notifyListeners();
+  }
+
+  void cancelPendingGoogle() {
+    pendingGoogle = pendingEmail = null;
+    notifyListeners();
+  }
+
+  Future<void> loadGoogleLink() async {
+    try {
+      googleEmail = await api.linkedGoogleEmail();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> unlinkGoogle() async {
+    await api.unlinkGoogle();
+    if (googleOn) await GoogleAuth.instance.signOut();
+    await loadGoogleLink();
   }
 
   Future<void> login(String phone, String pin, String base) async {
-    await api.login(phone, pin, base);
+    await api.login(phone, pin, base, googleCredential: pendingGoogle);
+    pendingGoogle = pendingEmail = null;
     notifyListeners();
     _start();
   }
@@ -36,6 +102,8 @@ class AppState extends ChangeNotifier {
     await api.logout();
     status = null;
     notices = [];
+    googleEmail = null;
+    if (googleOn) await GoogleAuth.instance.signOut();
     notifyListeners();
   }
 
@@ -79,6 +147,7 @@ class AppState extends ChangeNotifier {
 
   void _start() {
     refresh();
+    loadGoogleLink();
     _poll?.cancel();
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
       if (!live) refresh();

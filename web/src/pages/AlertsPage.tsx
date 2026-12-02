@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { Card, Empty } from '../components/ui'
+import { Card, Empty, PageHeader } from '../components/ui'
 import AlertItem from '../components/AlertItem'
 import { BellRing } from 'lucide-react'
 import type { AlertView } from '../types'
@@ -18,15 +18,15 @@ export default function AlertsPage() {
   const rows = list.filter((a) => f === 'ALL' || a.severity === f)
   return (
     <div className="mx-auto max-w-4xl p-4 lg:p-8">
-      <h1 className="mb-6 text-3xl font-extrabold lg:pr-72">알림 이력</h1>
+      <PageHeader title="알림 이력" sub="최근 알림과 처리 결과" />
       <Card>
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
+        <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
           {FILTERS.map(([k, l]) => (
-            <button key={k} onClick={() => setF(k)} className={`rounded-full px-4 py-1.5 text-sm font-medium ${f === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <button key={k} onClick={() => setF(k)} className={`rounded-full px-4 py-1.5 text-sm font-medium ${f === k ? 'bg-ink text-white' : 'bg-line/60 text-sub'}`}>
               {l} {k === 'ALL' ? list.length : list.filter((a) => a.severity === k).length}
             </button>
           ))}
-          <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="ml-auto rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+          <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="ml-auto rounded-lg border border-line px-3 py-1.5 text-sm">
             <option value={24}>최근 24시간</option><option value={72}>3일</option><option value={168}>7일</option>
           </select>
         </div>

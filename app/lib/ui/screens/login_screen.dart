@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../core/colors.dart';
 import '../../main.dart';
+import '../google/google_button.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -32,7 +33,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: appState, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
+    final pending = appState.pendingGoogle != null;
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -72,6 +76,46 @@ class _LoginScreenState extends State<LoginScreen> {
                         const Text('입원 때 받은 휴대폰 번호와 PIN 6자리를 입력하세요',
                             style: TextStyle(color: AppColors.sub)),
                         const SizedBox(height: 20),
+                        if (appState.googleOn && !pending) ...[
+                          const GoogleButton(),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 16),
+                            child: Row(children: [
+                              Expanded(child: Divider()),
+                              Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('또는 휴대폰 번호로', style: TextStyle(color: AppColors.sub, fontSize: 13))),
+                              Expanded(child: Divider()),
+                            ]),
+                          ),
+                        ],
+                        if (pending)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(color: const Color(0xFFE3F2FD), borderRadius: BorderRadius.circular(14)),
+                            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              const Icon(Icons.link_rounded, color: AppColors.primary),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text('${appState.pendingEmail ?? '구글 계정'} 을(를) 연결해요',
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                  const SizedBox(height: 2),
+                                  const Text('휴대폰 번호와 PIN으로 한 번 로그인하면, 다음부터 구글로 바로 들어와요.',
+                                      style: TextStyle(color: AppColors.sub, fontSize: 13)),
+                                  TextButton(
+                                    onPressed: appState.cancelPendingGoogle,
+                                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
+                                    child: const Text('취소'),
+                                  ),
+                                ]),
+                              ),
+                            ]),
+                          ),
+                        if (appState.googleError != null && !pending)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(appState.googleError!, style: const TextStyle(color: AppColors.critical)),
+                          ),
                         TextField(
                           controller: _phone,
                           keyboardType: TextInputType.phone,
@@ -113,7 +157,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             child: _busy
                                 ? const CircularProgressIndicator(color: Colors.white)
-                                : const Text('로그인', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                                : Text(pending ? '로그인하고 구글 연결' : '로그인', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                           ),
                         ),
                         TextButton(

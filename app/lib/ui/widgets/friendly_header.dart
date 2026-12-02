@@ -6,8 +6,8 @@ import '../../data/models.dart';
 class FriendlyHeader extends StatelessWidget {
   final PatientStatus? s;
   final bool live;
-  final VoidCallback onLogout, onText;
-  const FriendlyHeader({super.key, required this.s, required this.live, required this.onLogout, required this.onText});
+  final VoidCallback onLogout, onText, onAccount;
+  const FriendlyHeader({super.key, required this.s, required this.live, required this.onLogout, required this.onText, required this.onAccount});
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +35,7 @@ class FriendlyHeader extends StatelessWidget {
                 child: Icon(live ? Icons.wifi_rounded : Icons.wifi_off_rounded, color: Colors.white, size: 20),
               ),
               IconButton(onPressed: onText, icon: const Icon(Icons.text_increase_rounded), color: Colors.white, tooltip: '글자 크기'),
+              IconButton(onPressed: onAccount, icon: const Icon(Icons.account_circle_rounded), color: Colors.white, tooltip: '내 계정'),
               IconButton(onPressed: onLogout, icon: const Icon(Icons.logout_rounded), color: Colors.white, tooltip: '로그아웃'),
             ]),
             Container(

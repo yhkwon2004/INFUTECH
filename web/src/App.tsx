@@ -9,6 +9,7 @@ import PatientsPage from './pages/PatientsPage'
 import PolesPage from './pages/PolesPage'
 import AlertsPage from './pages/AlertsPage'
 import StatsPage from './pages/StatsPage'
+import SettingsPage from './pages/SettingsPage'
 
 export default function App() {
   const token = useAuth((s) => s.token)
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/poles" element={<PolesPage />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/stats" element={<StatsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </Layout>

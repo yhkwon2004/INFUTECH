@@ -3,10 +3,10 @@ export default function Pattern({ pattern, size = 14 }: { pattern?: string; size
   if (!pattern) return null
   const v = pattern.split(',').map(Number)
   return (
-    <div className="inline-grid grid-cols-4 gap-0.5 rounded bg-slate-100 p-0.5" title="최근 16초 유속 상태 (CNN 입력)">
+    <div className="inline-grid grid-cols-4 gap-0.5 rounded bg-line/60 p-0.5" title="최근 16초 유속 상태 (CNN 입력)">
       {v.map((x, i) => (
         <span key={i} style={{ width: size, height: size }}
-          className={`rounded-sm ${x > 0 ? 'bg-red-500' : x < 0 ? 'bg-indigo-500' : 'bg-white'}`} />
+          className={`rounded-sm ${x > 0 ? 'bg-danger' : x < 0 ? 'bg-sub' : 'bg-white'}`} />
       ))}
     </div>
   )

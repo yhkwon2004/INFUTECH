@@ -1,15 +1,29 @@
 @import "tailwindcss";
 
+/* 디자인 토큰 — docs/DESIGN.md. 여기 없는 색은 쓰지 않는다. */
 @theme {
-  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
-  --color-navy-900: #0f1b33;
-  --color-navy-800: #172644;
-  --color-navy-700: #22355a;
+  --font-sans: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --color-brand: #2563eb;
+  --color-brand-dark: #1d4ed8;
+  --color-brand-soft: #eef3fe;
+  --color-navy: #0f1b33;
+  --color-navy-2: #1a2a4a;
+  --color-ink: #111827;
+  --color-sub: #6b7280;
+  --color-line: #e5e7eb;
+  --color-canvas: #f7f8fa;
+  --color-ok: #16a34a;
+  --color-ok-soft: #edf7f0;
+  --color-warn: #d97706;
+  --color-warn-soft: #fdf5e7;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fdefef;
+  --color-off: #9ca3af;
 }
 
 html, body, #root { height: 100%; }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
 
-@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(239 68 68 / .55) } 70% { box-shadow: 0 0 0 10px rgb(239 68 68 / 0) } 100% { box-shadow: 0 0 0 0 rgb(239 68 68 / 0) } }
-.pulse-red { animation: pulse-ring 1.6s infinite; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(220 38 38 / .45) } 70% { box-shadow: 0 0 0 8px rgb(220 38 38 / 0) } 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0) } }
+.pulse-red { animation: pulse-ring 1.8s infinite; }
 .tabular { font-variant-numeric: tabular-nums; }

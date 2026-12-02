@@ -1,11 +1,11 @@
 import type { Color } from './types'
 
 export const COLOR: Record<Color, { ring: string; bg: string; text: string; bar: string; dot: string; label: string }> = {
-  GREEN: { ring: 'border-emerald-300', bg: 'bg-emerald-50', text: 'text-emerald-700', bar: 'bg-emerald-500', dot: 'bg-emerald-500', label: '정상' },
-  ORANGE: { ring: 'border-amber-300', bg: 'bg-amber-50', text: 'text-amber-700', bar: 'bg-amber-500', dot: 'bg-amber-500', label: '주의' },
-  RED: { ring: 'border-red-400', bg: 'bg-red-50', text: 'text-red-700', bar: 'bg-red-500', dot: 'bg-red-500', label: '응급' },
-  GRAY: { ring: 'border-slate-300', bg: 'bg-slate-50', text: 'text-slate-500', bar: 'bg-slate-400', dot: 'bg-slate-400', label: '오프라인' },
-  EMPTY: { ring: 'border-slate-200', bg: 'bg-white', text: 'text-slate-400', bar: 'bg-slate-200', dot: 'bg-slate-300', label: '빈 침상' },
+  GREEN: { ring: 'border-ok/40', bg: 'bg-ok-soft', text: 'text-ok', bar: 'bg-ok', dot: 'bg-ok', label: '정상' },
+  ORANGE: { ring: 'border-warn/40', bg: 'bg-warn-soft', text: 'text-warn', bar: 'bg-warn', dot: 'bg-warn', label: '주의' },
+  RED: { ring: 'border-danger/40', bg: 'bg-danger-soft', text: 'text-danger', bar: 'bg-danger', dot: 'bg-danger', label: '응급' },
+  GRAY: { ring: 'border-line', bg: 'bg-canvas', text: 'text-sub', bar: 'bg-off', dot: 'bg-off', label: '오프라인' },
+  EMPTY: { ring: 'border-line', bg: 'bg-white', text: 'text-sub', bar: 'bg-line', dot: 'bg-off', label: '빈 침상' },
 }
 
 export function eta(iso?: string) {

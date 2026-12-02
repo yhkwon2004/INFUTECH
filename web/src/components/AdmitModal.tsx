@@ -45,7 +45,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
           </select>
         </Field>
         <Field label="메모"><input className={input} value={f.note} onChange={set('note')} placeholder="알레르기, 주의사항 등" /></Field>
-        {err && <p className="text-sm text-red-600">{err}</p>}
+        {err && <p className="text-sm text-danger">{err}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Btn kind="ghost" onClick={onClose}>취소</Btn>
           <Btn onClick={save} disabled={!f.name.trim()}>등록</Btn>

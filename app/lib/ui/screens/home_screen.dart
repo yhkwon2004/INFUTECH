@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/colors.dart';
 import '../../main.dart';
+import '../widgets/account_sheet.dart';
 import '../widgets/call_nurse_button.dart';
 import '../widgets/friendly_header.dart';
 import '../widgets/status_card.dart';
@@ -19,7 +20,7 @@ class HomeScreen extends StatelessWidget {
         onRefresh: appState.refresh,
         child: CustomScrollView(slivers: [
           SliverToBoxAdapter(
-            child: FriendlyHeader(s: s, live: appState.live, onLogout: appState.logout, onText: appState.toggleText),
+            child: FriendlyHeader(s: s, live: appState.live, onLogout: appState.logout, onText: appState.toggleText, onAccount: () => showAccountSheet(context)),
           ),
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),

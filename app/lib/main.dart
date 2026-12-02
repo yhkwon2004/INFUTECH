@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'core/colors.dart';
@@ -10,7 +11,7 @@ final appState = AppState();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('ko_KR');
-  appState.init();
+  appState.init(isWeb: kIsWeb, isIOS: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
   runApp(const MediPoleApp());
 }
 

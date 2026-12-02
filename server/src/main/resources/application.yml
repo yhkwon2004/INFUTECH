@@ -47,6 +47,10 @@ infu:
   push:
     fcm-credentials: ${FCM_CREDENTIALS:}   # 서비스 계정 JSON 경로 (비우면 푸시는 로그만)
   seed-demo: ${SEED_DEMO:true}
+  google:
+    # Google Cloud 콘솔 → OAuth 클라이언트 ID(웹). 비우면 구글 로그인 버튼이 꺼진다.
+    client-id: ${GOOGLE_CLIENT_ID:}
+    jwk-set-uri: ${GOOGLE_JWK_SET_URI:https://www.googleapis.com/oauth2/v3/certs}
 
 logging.level:
   io.moquette: WARN
