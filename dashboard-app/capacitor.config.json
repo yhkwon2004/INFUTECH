@@ -1,0 +1,13 @@
+{
+  "appId": "com.infuretro.dashboard",
+  "appName": "INFU RETRO",
+  "webDir": "www",
+  "server": {
+    "url": "https://infutech-dashboard.vercel.app",
+    "errorPath": "offline.html",
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0f1b33"
+  }
+}

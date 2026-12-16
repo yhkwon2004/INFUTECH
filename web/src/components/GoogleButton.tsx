@@ -20,6 +20,9 @@ declare global {
 type Text = 'continue_with' | 'signin_with' | 'signup_with'
 const LABEL: Record<Text, string> = { continue_with: 'Google 계정으로 계속하기', signin_with: 'Google 계정으로 로그인', signup_with: 'Google 계정으로 가입' }
 
+/** 대시보드 안드로이드 앱(Capacitor 셸) 안에서 열렸는지 */
+const NATIVE = !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.()
+
 let providers: Promise<{ google: { enabled: boolean; clientId: string } }> | undefined
 let script: Promise<void> | undefined
 function loadScript() {
@@ -73,7 +76,7 @@ export default function GoogleButton({ onCredential, text = 'continue_with', wid
   const [note, setNote] = useState('')
 
   useEffect(() => {
-    if (DEMO) return
+    if (DEMO || NATIVE) return
     let alive = true
     providers ??= api('/auth/providers')
     providers.then(async (p) => {
@@ -86,6 +89,9 @@ export default function GoogleButton({ onCredential, text = 'continue_with', wid
     }).catch(() => alive && setMode('off'))
     return () => { alive = false }
   }, [text, width])
+
+  // 안드로이드 앱(WebView) 안에서는 Google이 OAuth를 막으므로 버튼 대신 안내만 둔다
+  if (NATIVE && !DEMO) return <p className="text-center text-xs text-sub">앱에서는 사번으로 로그인합니다. 구글 로그인은 웹 브라우저에서 쓸 수 있습니다.</p>
 
   return (
     <div style={{ width: '100%', maxWidth: width }} className="mx-auto">

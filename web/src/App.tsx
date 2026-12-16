@@ -19,6 +19,7 @@ export default function App() {
   }, [token])
   // 환자 앱 설치 페이지는 로그인 없이 연다
   if (location.pathname === '/app') return <AppDownload />
+  if (location.pathname === '/app/dashboard') return <AppDownload kind="nurse" />
   if (!token) return <Login />
   return (
     <Layout>

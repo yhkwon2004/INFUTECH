@@ -1,0 +1,63 @@
+# 간호사 대시보드 Android 앱(INFU RETRO) APK 빌드
+# 웹 대시보드(https://infutech-dashboard.vercel.app)를 여는 Capacitor 셸이라, 화면 변경은 웹 배포만으로 앱에 반영된다.
+# - dashboard-app/ 이 바뀌면 빌드해 Actions 아티팩트로 올린다.
+# - 수동 실행(publish=true) + 릴리스 서명 키가 있을 때만 /app/dashboard 의 APK를 교체한다.
+#   Secrets: ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS (환자 앱과 같은 키)
+name: dashboard-apk
+on:
+  push:
+    branches: [main]
+    paths: ['dashboard-app/**', '.github/workflows/dashboard-apk.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '설치 페이지 APK 교체'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: { group: dashboard-apk, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: dashboard-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: 릴리스 서명 키
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS" ]; then echo "서명 키 없음 → debug 서명으로 빌드"; echo "SIGNED=0" >> $GITHUB_ENV; exit 0; fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$RUNNER_TEMP/release.jks" "$PW" "$PW" "${ALIAS:-medipole}" > android/key.properties
+          echo "SIGNED=1" >> $GITHUB_ENV
+      - run: npm ci
+      - run: npx cap sync android
+      - run: ./gradlew --no-daemon assembleRelease
+        working-directory: dashboard-app/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: infu-dashboard-apk-${{ github.run_number }}
+          path: dashboard-app/android/app/build/outputs/apk/release/*.apk
+      - name: 설치 페이지 APK 교체
+        if: ${{ inputs.publish && env.SIGNED == '1' }}
+        working-directory: .
+        run: |
+          cp dashboard-app/android/app/build/outputs/apk/release/app-release.apk web/public/download/infu-dashboard.apk
+          V=$(grep versionName dashboard-app/android/app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          python3 - "$V" <<'PY'
+          import hashlib, json, sys, datetime
+          p = 'web/public/download/infu-dashboard.apk'; b = open(p, 'rb').read()
+          json.dump({"version": sys.argv[1], "sizeMb": round(len(b) / 1e6, 1), "minAndroid": "7.0",
+                     "sha256": hashlib.sha256(b).hexdigest(), "built": datetime.date.today().isoformat()},
+                    open('web/public/download/infu-dashboard.json', 'w'), ensure_ascii=False, indent=1)
+          PY
+          git add web/public/download
+          git -c user.name="apk-bot" -c user.email="apk-bot@users.noreply.github.com" commit -m "대시보드 앱 APK 갱신 ($V)"
+          git pull --rebase && git push

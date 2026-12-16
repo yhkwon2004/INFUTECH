@@ -76,7 +76,24 @@ python simulator/sim.py inject IVP-3A-02 0 CALL
 
 Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker compose up --build` → http://localhost:8080
 
-## 환자 앱 설치 (Android APK)
+## Android 앱 설치 (APK 2종)
+
+| 앱 | 대상 | 설치 페이지 | 파일 |
+|---|---|---|---|
+| **INFU RETRO** (간호사 대시보드) | 간호사 태블릿·휴대폰 | 대시보드 주소 + `/app/dashboard` | `web/public/download/infu-dashboard.apk` (3 MB) |
+| **MEDIPOLE** (환자 앱) | 환자 휴대폰 | 대시보드 주소 + `/app` | `web/public/download/medipole.apk` (19 MB) |
+
+대시보드 **계정 · 설정 → Android 앱 설치**에 두 앱의 QR이 있습니다.
+
+### 간호사 대시보드 앱 (`dashboard-app/`)
+
+- 웹 대시보드(`https://infutech-dashboard.vercel.app`)를 그대로 여는 Capacitor 셸입니다. 화면을 고치면 웹 배포만으로 앱에도 반영되고, APK를 다시 배포할 필요가 없습니다.
+- 네트워크가 끊기면 '연결할 수 없습니다 · 다시 시도' 화면이 나옵니다.
+- 앱 안에서는 사번으로 로그인합니다. Google은 앱 내부 웹뷰에서 구글 로그인을 막기 때문에 구글 버튼 대신 안내 문구가 나옵니다.
+- 직접 빌드: `cd dashboard-app && npm ci && npx cap sync android && cd android && ./gradlew assembleRelease`
+- 다른 주소를 열려면 `dashboard-app/capacitor.config.json`의 `server.url`을 바꿉니다.
+
+### 환자 앱 (MEDIPOLE)
 
 - 설치 페이지: 대시보드 주소 뒤에 `/app` (예: https://infutech-demo.vercel.app/app). 로그인 없이 열립니다.
 - 간호사가 환자를 등록할 때 휴대폰·PIN을 넣으면 등록 직후 **설치 QR과 로그인 정보**가 뜹니다. 환자 목록의 **앱 설치 QR** 버튼으로도 열 수 있습니다.

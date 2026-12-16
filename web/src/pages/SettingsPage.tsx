@@ -3,6 +3,7 @@ import { CheckCircle2 } from 'lucide-react'
 import { api, del, post } from '../api'
 import { useAuth } from '../store'
 import { Btn, Card, CardTitle, Field, input, PageHeader } from '../components/ui'
+import AppQr from '../components/AppQr'
 import GoogleButton from '../components/GoogleButton'
 
 interface Link { provider: string; email: string; linkedAt: string }
@@ -45,6 +46,17 @@ export default function SettingsPage() {
           <CardTitle>내 정보</CardTitle>
           <div className="px-5 py-2">
             {row('이름', user.name)}{row('사번', user.employeeNo)}{row('병동', `${user.wardId}병동`)}{row('역할', user.role === 'HEAD' ? '수간호사' : '간호사')}
+          </div>
+        </Card>
+        <Card>
+          <CardTitle>Android 앱 설치</CardTitle>
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
+            {[['간호사 대시보드 앱', 'INFU RETRO · 이 화면과 같은 대시보드', '/app/dashboard'], ['환자 앱', 'MEDIPOLE · 환자 휴대폰용', '/app']].map(([t, d, p]) => (
+              <a key={p} href={p} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-lg border border-line p-4 hover:bg-canvas">
+                <AppQr size={96} path={p} />
+                <div><p className="text-sm font-semibold text-ink">{t}</p><p className="mt-1 text-xs text-sub">{d}</p><p className="mt-2 text-xs text-brand">{location.host}{p}</p></div>
+              </a>
+            ))}
           </div>
         </Card>
         <Card>
