@@ -60,3 +60,20 @@ JWT 서명 키는 따로 넣지 않아도 된다 — 서버가 DB(`app_secret`)�
 - 대시보드 실시간 갱신: WebSocket 대신 **3초 자동 갱신**(새 알림 알림음 유지). 상단 표시 '자동 갱신 · 3초'.
 - 첫 요청이 차가운 시작이면 Java 기동으로 수 초 걸릴 수 있다.
 - 무응답 장치의 오프라인 판정 · 미확인 알림 승격 같은 주기 작업은 서버 인스턴스가 떠 있는 동안 돈다.
+
+## 환자 앱 서명 키 (한 번만)
+
+Android는 **처음 설치한 APK와 같은 키로 서명된 APK만 업데이트로 받아들입니다.** 지금 설치 페이지의 APK(1.0.0)는 디버그 키로 서명되어 있으므로, 릴리스 키를 만든 뒤에는 환자 폰에서 한 번 지우고 새로 설치해야 합니다. 그 뒤로는 계속 업데이트됩니다.
+
+1. 내 PC에서 키를 만듭니다 (비밀번호는 직접 정하고 잃어버리지 않게 보관):
+   ```bash
+   keytool -genkeypair -keystore medipole-release.jks -storetype PKCS12 -alias medipole -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=MEDIPOLE, O=INFU RETRO, C=KR"
+   ```
+2. GitHub 저장소 → Settings → Secrets and variables → Actions에 추가합니다:
+   - `ANDROID_KEYSTORE_B64`: `base64 -w0 medipole-release.jks` 출력 (macOS는 `base64 -i medipole-release.jks`)
+   - `ANDROID_KEYSTORE_PASSWORD`: 1번에서 정한 비밀번호
+   - `ANDROID_KEY_ALIAS`: `medipole`
+3. Actions → **app-apk** → Run workflow → `publish` 체크. 빌드가 끝나면 `web/public/download/medipole.apk`가 교체되고 대시보드가 다시 배포됩니다.
+4. 버전을 올릴 때는 `app/pubspec.yaml`의 `version: 1.0.1+2`처럼 `+` 뒤 숫자를 반드시 올립니다.
+
+`.jks` 파일과 비밀번호는 저장소에 올리지 않습니다. 키를 잃어버리면 이미 설치한 앱을 업데이트할 수 없습니다.

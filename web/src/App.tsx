@@ -10,12 +10,15 @@ import PolesPage from './pages/PolesPage'
 import AlertsPage from './pages/AlertsPage'
 import StatsPage from './pages/StatsPage'
 import SettingsPage from './pages/SettingsPage'
+import AppDownload from './pages/AppDownload'
 
 export default function App() {
   const token = useAuth((s) => s.token)
   useEffect(() => {
     if (token) connectLive(); else disconnectLive()
   }, [token])
+  // 환자 앱 설치 페이지는 로그인 없이 연다
+  if (location.pathname === '/app') return <AppDownload />
   if (!token) return <Login />
   return (
     <Layout>

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 import 'api.dart';
 import 'google_auth.dart';
+import 'notify.dart';
 import 'models.dart';
 
 /// 앱 상태: 로그인 · 내 상태 · 알림 · 실시간 연결(STOMP). 연결이 끊기면 10초 폴링으로 대신한다.
@@ -27,6 +28,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> init({required bool isWeb, required bool isIOS}) async {
     await api.load();
+    await Notify.instance.init();
     ready = true;
     notifyListeners();
     if (loggedIn) _start();
@@ -115,7 +117,9 @@ class AppState extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       _apply(await api.status());
-      notices = await api.notices();
+      final next = await api.notices();
+      if (notices.isNotEmpty) _diffNotices(next);
+      notices = next;
       notifyListeners();
     } on ApiException catch (e) {
       if (e.status == 401) await logout();
@@ -137,12 +141,28 @@ class AppState extends ChangeNotifier {
 
   void _apply(PatientStatus s) {
     if (_lastColor != null && _lastColor != s.color) {
-      if (s.color == 'RED') banner = '수액 상태를 간호사에게 자동으로 알렸어요. 곧 와요.';
-      if (s.color == 'ORANGE') banner = '수액이 얼마 남지 않았어요. 간호사가 교체를 준비해요.';
-      if (s.color == 'GREEN' && _lastColor == 'RED') banner = '다시 정상적으로 들어가고 있어요.';
+      String? msg;
+      if (s.color == 'RED') msg = '수액 상태를 간호사에게 자동으로 알렸어요. 곧 와요.';
+      if (s.color == 'ORANGE') msg = '수액이 얼마 남지 않았어요. 간호사가 교체를 준비해요.';
+      if (s.color == 'GREEN' && _lastColor == 'RED') msg = '다시 정상적으로 들어가고 있어요.';
+      if (msg != null) {
+        banner = msg;
+        Notify.instance.show('MEDIPOLE · 내 수액', msg, urgent: s.color == 'RED');   // 휴대폰 알림
+      }
     }
     _lastColor = s.color;
     status = s;
+  }
+
+  /// 새로 '간호사 확인'이 된 호출 등, 알림 목록의 상태 변화를 휴대폰 알림으로
+  void _diffNotices(List<Notice> next) {
+    final before = {for (final n in notices) n.id: n.status};
+    for (final n in next) {
+      final was = before[n.id];
+      if (n.type == 'NURSE_CALL' && was == 'OPEN' && n.status != 'OPEN') {
+        Notify.instance.show('MEDIPOLE', '간호사가 호출을 확인했어요. 곧 와요.');
+      }
+    }
   }
 
   void _start() {

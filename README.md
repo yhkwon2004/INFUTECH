@@ -76,6 +76,22 @@ python simulator/sim.py inject IVP-3A-02 0 CALL
 
 Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker compose up --build` → http://localhost:8080
 
+## 환자 앱 설치 (Android APK)
+
+- 설치 페이지: 대시보드 주소 뒤에 `/app` (예: https://infutech-demo.vercel.app/app). 로그인 없이 열립니다.
+- 간호사가 환자를 등록할 때 휴대폰·PIN을 넣으면 등록 직후 **설치 QR과 로그인 정보**가 뜹니다. 환자 목록의 **앱 설치 QR** 버튼으로도 열 수 있습니다.
+- 내려받는 파일은 `web/public/download/medipole.apk`(arm64, Android 7.0 이상)이고, 크기·SHA-256은 `medipole.json`에 있습니다.
+- 앱은 기본으로 운영 서버(`https://infutech-server.vercel.app`)에 붙습니다. 로컬 서버로 바꾸려면 빌드할 때 `--dart-define=API_BASE=...`를 줍니다.
+- 수액 상태가 바뀌거나(주의·응급) 간호사가 호출을 확인하면 휴대폰 알림이 옵니다.
+
+직접 빌드:
+
+```bash
+cd app && flutter build apk --release --split-per-abi
+```
+
+`app/android/key.properties`(저장소에 올리지 않음)가 있으면 그 키로 서명하고, 없으면 디버그 키로 서명합니다. CI(`.github/workflows/app-apk.yml`)는 `app/`이 바뀔 때마다 APK를 빌드해 Actions 아티팩트로 올리고, 수동 실행에서 `publish`를 켜면 설치 페이지의 APK를 교체합니다. 서명 키 설정은 `docs/DEPLOY.md`의 '환자 앱 서명 키'를 보세요.
+
 ## 테스트
 
 ```bash

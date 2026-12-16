@@ -1,0 +1,62 @@
+# 환자 앱(MEDIPOLE) Android APK 빌드
+# - app/ 이 바뀌면 APK를 빌드해 Actions 아티팩트로 올린다.
+# - 수동 실행(publish=true) 시 대시보드 /app 에서 내려받는 APK(web/public/download)를 교체한다.
+#   교체는 릴리스 서명 키가 Secrets에 있을 때만 한다. 키가 매번 다르면 앱 업데이트가 안 되기 때문이다.
+#   Secrets: ANDROID_KEYSTORE_B64 (keystore를 base64로), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS
+name: app-apk
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/app-apk.yml']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '대시보드 다운로드 APK 교체'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency: { group: app-apk, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - name: 릴리스 서명 키
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS" ]; then echo "서명 키 없음 → debug 서명으로 빌드"; echo "SIGNED=0" >> $GITHUB_ENV; exit 0; fi
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyPassword=%s\nkeyAlias=%s\n' "$RUNNER_TEMP/release.jks" "$PW" "$PW" "${ALIAS:-medipole}" > android/key.properties
+          echo "SIGNED=1" >> $GITHUB_ENV
+      - run: flutter pub get
+      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medipole-apk-${{ github.run_number }}
+          path: app/build/app/outputs/flutter-apk/*.apk
+      - name: 대시보드 다운로드 APK 교체
+        if: ${{ inputs.publish && env.SIGNED == '1' }}
+        working-directory: .
+        run: |
+          cp app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk web/public/download/medipole.apk
+          V=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          python3 - "$V" <<'PY'
+          import hashlib, json, sys, datetime
+          p = 'web/public/download/medipole.apk'; b = open(p, 'rb').read()
+          json.dump({"version": sys.argv[1], "sizeMb": round(len(b) / 1e6, 1), "minAndroid": "7.0",
+                     "sha256": hashlib.sha256(b).hexdigest(), "built": datetime.date.today().isoformat()},
+                    open('web/public/download/medipole.json', 'w'), ensure_ascii=False, indent=1)
+          PY
+          git add web/public/download
+          git -c user.name="apk-bot" -c user.email="apk-bot@users.noreply.github.com" commit -m "환자 앱 APK 갱신 ($V)"
+          git pull --rebase && git push

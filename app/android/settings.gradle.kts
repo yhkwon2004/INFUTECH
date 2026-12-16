@@ -12,6 +12,8 @@ pluginManagement {
 
     repositories {
         google()
+        // Maven Central 이 429(요청 제한)를 줄 때를 대비해 구글 미러를 먼저 본다
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
         gradlePluginPortal()
     }

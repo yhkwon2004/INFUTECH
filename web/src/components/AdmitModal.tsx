@@ -3,6 +3,7 @@ import { api, post } from '../api'
 import { refresh } from '../live'
 import { NO_BEDS, useWard } from '../store'
 import { Btn, Field, input, Modal } from './ui'
+import AppQr from './AppQr'
 import type { NurseView, PatientView } from '../types'
 
 export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose(): void }) {
@@ -10,19 +11,39 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
   const [nurses, setNurses] = useState<NurseView[]>([])
   const [f, setF] = useState({ name: '', birthDate: '', sex: 'F', phone: '', pin: '', bedId: bedId ? String(bedId) : '', nurseId: '', note: '' })
   const [err, setErr] = useState('')
+  const [done, setDone] = useState<PatientView | null>(null)
   useEffect(() => { api<NurseView[]>('/nurses').then(setNurses).catch(() => undefined) }, [])
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
 
   async function save() {
     setErr('')
     try {
-      await post<PatientView>('/patients', {
+      const p = await post<PatientView>('/patients', {
         name: f.name, birthDate: f.birthDate || null, sex: f.sex, phone: f.phone || null, pin: f.pin || null,
         bedId: f.bedId ? Number(f.bedId) : null, nurseId: f.nurseId ? Number(f.nurseId) : null, note: f.note || null,
       })
-      await refresh(); onClose()
+      await refresh()
+      // 앱 로그인 정보가 있으면 설치 안내를 보여 주고, 없으면 바로 닫는다
+      if (f.phone && f.pin) setDone(p); else onClose()
     } catch (e) { setErr((e as Error).message) }
   }
+
+  if (done) return (
+    <Modal title="환자 앱 안내" onClose={onClose}>
+      <div className="space-y-5">
+        <p className="text-sm text-ink"><b>{done.name}</b> 님 등록을 마쳤습니다. 환자 휴대폰으로 QR을 찍어 MEDIPOLE 앱을 설치하게 해 주세요.</p>
+        <div className="flex items-center gap-5">
+          <AppQr size={144} />
+          <dl className="space-y-3 text-sm">
+            <div><dt className="text-xs font-semibold text-sub">로그인 휴대폰</dt><dd className="tabular-nums">{f.phone}</dd></div>
+            <div><dt className="text-xs font-semibold text-sub">PIN</dt><dd className="tabular-nums">{f.pin}</dd></div>
+            <div><dt className="text-xs font-semibold text-sub">설치 주소</dt><dd className="text-sub">{location.host}/app</dd></div>
+          </dl>
+        </div>
+        <div className="flex justify-end"><Btn onClick={onClose}>완료</Btn></div>
+      </div>
+    </Modal>
+  )
 
   return (
     <Modal title="신규 환자 등록" onClose={onClose}>

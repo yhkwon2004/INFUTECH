@@ -15,7 +15,8 @@ class ApiException implements Exception {
 
 /// REST 호출. 서버 주소는 로그인 화면에서 바꿀 수 있다 (기본값은 --dart-define=API_BASE).
 class Api {
-  static const _defaultBase = String.fromEnvironment('API_BASE', defaultValue: 'http://localhost:8081');
+  /// 기본은 운영 서버. 로컬 개발은 --dart-define=API_BASE=http://localhost:8081
+  static const _defaultBase = String.fromEnvironment('API_BASE', defaultValue: 'https://infutech-server.vercel.app');
   String base = _defaultBase;
   String? token;
   int? patientId;

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Search, UserPlus } from 'lucide-react'
+import { QrCode, Search, UserPlus } from 'lucide-react'
 import { NO_BEDS, useWard } from '../store'
 import { refresh } from '../live'
 import { age, COLOR, eta } from '../fmt'
-import { Btn, Card, input, PageHeader } from '../components/ui'
+import { Btn, Card, input, Modal, PageHeader } from '../components/ui'
+import AppQr from '../components/AppQr'
 import BedDrawer from '../components/BedDrawer'
 import AdmitModal from '../components/AdmitModal'
 
@@ -12,11 +13,12 @@ export default function PatientsPage() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<number>()
   const [admit, setAdmit] = useState(false)
+  const [qr, setQr] = useState(false)
   useEffect(() => { refresh().catch(() => undefined) }, [])
   const rows = beds.filter((b) => b.patient && `${b.patient.name}${b.label}${b.patient.nurseName ?? ''}`.includes(q))
   return (
     <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
-      <PageHeader title="환자 목록" sub={`입원 ${rows.length}명`} right={<Btn onClick={() => setAdmit(true)}><UserPlus size={16} />환자 등록</Btn>} />
+      <PageHeader title="환자 목록" sub={`입원 ${rows.length}명`} right={<div className="flex gap-2"><Btn kind="ghost" onClick={() => setQr(true)}><QrCode size={16} />앱 설치 QR</Btn><Btn onClick={() => setAdmit(true)}><UserPlus size={16} />환자 등록</Btn></div>} />
       <Card>
         <div className="border-b border-line p-4">
           <div className="relative max-w-sm"><Search size={18} className="absolute left-3 top-3 text-sub" />
@@ -54,6 +56,14 @@ export default function PatientsPage() {
       </Card>
       {open != null && <BedDrawer bedId={open} onClose={() => setOpen(undefined)} />}
       {admit && <AdmitModal onClose={() => setAdmit(false)} />}
+      {qr && (
+        <Modal title="환자 앱 설치" onClose={() => setQr(false)}>
+          <div className="flex items-center gap-5">
+            <AppQr size={160} />
+            <p className="text-sm text-sub">환자 휴대폰 카메라로 찍으면 MEDIPOLE 설치 페이지({location.host}/app)가 열립니다. 로그인은 등록한 휴대폰 번호와 PIN으로 합니다.</p>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

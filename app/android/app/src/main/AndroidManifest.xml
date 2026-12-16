@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 서버(HTTPS) 통신 · 상태 변화 알림 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
-        android:label="medipole"
+        android:label="MEDIPOLE"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
