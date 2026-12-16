@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
-import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, MonitorDown, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { promptInstall, useCanInstall } from '../pwa'
 import { useAuth, useWard } from '../store'
 import { DEMO } from '../api'
 
@@ -22,6 +23,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   const soundOn = useWard((s) => s.soundOn)
   const toggleSound = useWard((s) => s.toggleSound)
   const [menu, setMenu] = useState(false)
+  const canInstall = useCanInstall()
+  // PC에서 탭·작업표시줄만 보고도 알 수 있게 미확인 알림 수를 제목에 붙인다
+  useEffect(() => { document.title = open ? `(${open}) INFU RETRO` : 'INFU RETRO 간호사 대시보드' }, [open])
 
   const side = (
     <aside className="flex h-full w-60 flex-col bg-navy">
@@ -76,6 +80,11 @@ export default function Layout({ children }: { children: ReactNode }) {
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
+            {canInstall && (
+              <button onClick={() => void promptInstall()} className="hidden h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:bg-canvas md:flex" title="이 PC에 대시보드를 앱으로 설치">
+                <MonitorDown size={16} />PC에 설치
+              </button>
+            )}
             <button onClick={toggleSound} className="grid h-9 w-9 place-items-center rounded-lg border border-line hover:bg-canvas" title={soundOn ? '알림음 끄기' : '알림음 켜기'} aria-label="알림음">
               {soundOn ? <Volume2 size={16} /> : <VolumeX size={16} className="text-off" />}
             </button>

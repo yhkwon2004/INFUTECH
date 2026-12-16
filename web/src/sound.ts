@@ -24,7 +24,11 @@ export function alarm(a: AlertView) {
       else beep(660, 0, 0.25)
     } catch { /* 오디오 미허용 */ }
   }
-  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
-    new Notification(`${a.bedLabel ?? ''} ${a.patientName ?? ''}`.trim() || 'INFU RETRO', { body: a.message, tag: `alert-${a.id}` })
+  // PC에서 다른 창을 보고 있을 때(탭이 숨었거나 창에 초점이 없을 때) 바탕화면 알림. 누르면 대시보드로 돌아온다.
+  if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+    const n = new Notification(`${a.bedLabel ?? ''} ${a.patientName ?? ''}`.trim() || 'INFU RETRO', {
+      body: a.message, tag: `alert-${a.id}`, icon: '/icons/icon-192.png', requireInteraction: a.severity === 'EMERGENCY',
+    })
+    n.onclick = () => { window.focus(); n.close() }
   }
 }

@@ -50,7 +50,7 @@ export default function WardPage() {
   if (!o) return <div className="p-10 text-sub">불러오는 중…</div>
   const c = o.counts
   return (
-    <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
+    <div className="mx-auto max-w-[1440px] 3xl:max-w-[2200px] p-4 lg:p-8">
       <PageHeader title="병동 현황" sub={`${o.wardName} · ${now.toLocaleString('ko-KR', { dateStyle: 'full', timeStyle: 'short' })}`} />
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
@@ -73,7 +73,7 @@ export default function WardPage() {
               ))}
             </div>
           }>병실 현황{room !== 'ALL' && ` - ${room}호`}</CardTitle>
-          <div className="grid gap-4 p-5 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid gap-4 p-5 sm:grid-cols-2 2xl:grid-cols-3 3xl:grid-cols-4 4xl:grid-cols-5">
             {beds.map((b) => (
               <BedCard key={b.bedId} bed={b} onOpen={() => setOpenBed(b.bedId)} onAdmit={() => setAdmitBed(b.bedId)} />
             ))}

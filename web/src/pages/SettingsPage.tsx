@@ -4,6 +4,7 @@ import { api, del, post } from '../api'
 import { useAuth } from '../store'
 import { Btn, Card, CardTitle, Field, input, PageHeader } from '../components/ui'
 import AppQr from '../components/AppQr'
+import PcCard from '../components/PcCard'
 import GoogleButton from '../components/GoogleButton'
 
 interface Link { provider: string; email: string; linkedAt: string }
@@ -48,6 +49,7 @@ export default function SettingsPage() {
             {row('이름', user.name)}{row('사번', user.employeeNo)}{row('병동', `${user.wardId}병동`)}{row('역할', user.role === 'HEAD' ? '수간호사' : '간호사')}
           </div>
         </Card>
+        <PcCard />
         <Card>
           <CardTitle>Android 앱 설치</CardTitle>
           <div className="grid gap-4 p-5 sm:grid-cols-2">

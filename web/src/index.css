@@ -3,6 +3,9 @@
 /* 디자인 토큰 — docs/DESIGN.md. 여기 없는 색은 쓰지 않는다. */
 @theme {
   --font-sans: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  /* 큰 PC 모니터용 단계: 3xl = 1800px, 4xl = 2300px */
+  --breakpoint-3xl: 112.5rem;
+  --breakpoint-4xl: 143.75rem;
   --color-brand: #2563eb;
   --color-brand-dark: #1d4ed8;
   --color-brand-soft: #eef3fe;

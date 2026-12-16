@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, DEMO } from '../api'
+import { NATIVE_APP as NATIVE } from '../pwa'
 import { input, Modal } from './ui'
 
 /* 구글 로그인 버튼 — Google Identity 브랜딩 가이드 (developers.google.com/identity/branding-guidelines)
@@ -20,8 +21,6 @@ declare global {
 type Text = 'continue_with' | 'signin_with' | 'signup_with'
 const LABEL: Record<Text, string> = { continue_with: 'Google 계정으로 계속하기', signin_with: 'Google 계정으로 로그인', signup_with: 'Google 계정으로 가입' }
 
-/** 대시보드 안드로이드 앱(Capacitor 셸) 안에서 열렸는지 */
-const NATIVE = !!(window as unknown as { Capacitor?: { isNativePlatform?(): boolean } }).Capacitor?.isNativePlatform?.()
 
 let providers: Promise<{ google: { enabled: boolean; clientId: string } }> | undefined
 let script: Promise<void> | undefined

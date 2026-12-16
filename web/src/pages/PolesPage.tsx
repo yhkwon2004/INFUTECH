@@ -38,10 +38,10 @@ export default function PolesPage() {
   const serial = issued ? `id ${issued.poleId}\nserver ${SERVER_URL}\nkey ${issued.key}` : ''
 
   return (
-    <div className="mx-auto max-w-[1440px] p-4 lg:p-8">
+    <div className="mx-auto max-w-[1440px] 3xl:max-w-[2200px] p-4 lg:p-8">
       <PageHeader title="IV 폴대" sub={`4채널 로드셀 장치 · 온라인 ${rows.filter((r) => r.pole.online).length}/${rows.length}`}
         right={isHead ? <Btn onClick={() => { setAdding(true); setErr('') }}><Plus size={16} />폴대 등록</Btn> : undefined} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4">
         {rows.map(({ pole: p, bed, keyIssuedAt }) => {
           const BatIcon = p.charging ? BatteryCharging : (p.batteryPct ?? 100) < 20 ? BatteryLow : Battery
           return (
