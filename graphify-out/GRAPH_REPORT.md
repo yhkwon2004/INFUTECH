@@ -9,7 +9,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `38df81dc`
+- Built from commit: `9e4ac0df`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -389,13 +389,13 @@ Nodes (3): app_secret, device_command, device_command_pending
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `WardService` connect `WardService` to `AppProperties`, `AlertController`, `.poleView`, `org.springframework.transaction.annotation.Transactional`, `MqttGateway`, `org.springframework.security.core.Authentication`, `instant`, `.bedView`, `.overview`, `InfusionController`, `PatientController`?**
-  _High betweenness centrality (0.057) - this node is a cross-community bridge._
+  _High betweenness centrality (0.058) - this node is a cross-community bridge._
 - **What connects `GOOGLE`, `buf`, `buf` to the rest of the system?**
   _186 weakly-connected nodes found - possible missing edges._
 - **Should `AuthController` be split into smaller, more focused modules?**
   _Cohesion score 0.05403348554033485 - nodes in this community are weakly interconnected._
 - **Why does `Alert` connect `instant` to `java.util.List`, `Type`, `WardService`, `AlertController`, `Status`, `.raise`, `.bedView`, `.alert`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `infu_pole.ino` be split into smaller, more focused modules?**
   _Cohesion score 0.05200341005967604 - nodes in this community are weakly interconnected._
 - **Why does `InfusionRepo` connect `WardService` to `java.util.List`, `.prescribe`, `.bedView`, `.overview`, `InfusionController`, `PatientController`?**
