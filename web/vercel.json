@@ -14,7 +14,7 @@
       "destination": "/index.html"
     }
   ],
-  "ignoreCommand": "git diff HEAD^ HEAD --quiet -- .",
+  "ignoreCommand": "git diff --quiet ${VERCEL_GIT_PREVIOUS_SHA:-HEAD^} HEAD -- .",
   "headers": [
     {
       "source": "/sw.js",
