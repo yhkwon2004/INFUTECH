@@ -14,7 +14,7 @@ public interface PatientRepo extends JpaRepository<Patient, Long> {
     @Query("select p from Patient p where p.id = ?1")
     Optional<Patient> findForNurseCall(long id);
 
-    Optional<Patient> findByPhoneAndDischargedAtIsNull(String phone);
+    List<Patient> findByPhoneInAndDischargedAtIsNull(List<String> phones);
     Optional<Patient> findByBedIdAndDischargedAtIsNull(Long bedId);
     @Query("select p from Patient p where p.dischargedAt is null and p.bed.room.wardId = ?1")
     List<Patient> findActiveInWard(String wardId);

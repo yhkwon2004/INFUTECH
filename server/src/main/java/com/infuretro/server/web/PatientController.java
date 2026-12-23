@@ -53,8 +53,10 @@ public class PatientController {
     @PostMapping
     @Transactional
     public Views.PatientView admit(@Valid @RequestBody AdmitReq r, Authentication auth) {
+        // 소속 병동은 배정한 침상에서 정한다. 침상 없는 입원은 어느 병동에서도 관리할 수 없다.
+        if (r.bedId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "침상을 선택해 주세요");
         Patient p = new Patient();
-        p.name = r.name().trim(); p.birthDate = r.birthDate(); p.sex = r.sex(); p.phone = r.phone(); p.note = r.note();
+        p.name = r.name().trim(); p.birthDate = r.birthDate(); p.sex = r.sex(); p.phone = checkedPhone(r.phone(), p.id); p.note = r.note();
         if (r.pin() != null) p.pinHash = pin(r.pin());
         apply(p, r.bedId(), r.nurseId(), CurrentUser.of(auth).wardId());
         patients.save(p);
@@ -68,7 +70,7 @@ public class PatientController {
         Patient p = WardScope.patient(CurrentUser.of(auth).wardId(), patients.findById(id).orElseThrow());
         var previous = p.bed;
         if (r.note() != null) p.note = r.note();
-        if (r.phone() != null) p.phone = r.phone();
+        if (r.phone() != null) p.phone = checkedPhone(r.phone(), p.id);
         if (r.pin() != null) p.pinHash = pin(r.pin());
         apply(p, r.bedId(), r.nurseId(), CurrentUser.of(auth).wardId());
         if (!previous.id.equals(p.bed.id)) bc.bed(previous);
@@ -97,6 +99,14 @@ public class PatientController {
             p.bed = bed;
         }
         if (nurseId != null) p.nurse = WardScope.nurse(wardId, nurses.findById(nurseId).orElseThrow());
+    }
+
+    private String checkedPhone(String value, Long patientId) {
+        String phone = PatientPhone.forRegistration(value);
+        if (phone != null && patients.findByPhoneInAndDischargedAtIsNull(PatientPhone.variants(phone))
+                .stream().anyMatch(other -> !other.id.equals(patientId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "환자 앱 연결 정보를 확인해 주세요");
+        return phone;
     }
 
     private String pin(String pin) {

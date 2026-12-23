@@ -11,11 +11,25 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
   const [nurses, setNurses] = useState<NurseView[]>([])
   const [f, setF] = useState({ name: '', birthDate: '', sex: 'F', phone: '', pin: '', bedId: bedId ? String(bedId) : '', nurseId: '', note: '' })
   const [err, setErr] = useState('')
+  const [revealPin, setRevealPin] = useState(false)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    if (!revealPin) return
+    const hide = () => setRevealPin(false)
+    const timeout = window.setTimeout(hide, 15000)
+    document.addEventListener('visibilitychange', hide)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', hide)
+    }
+  }, [revealPin])
   const [done, setDone] = useState<PatientView | null>(null)
   useEffect(() => { api<NurseView[]>('/nurses').then(setNurses).catch(() => undefined) }, [])
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
 
   async function save() {
+    if (saving) return
+    setSaving(true)
     setErr('')
     try {
       const p = await post<PatientView>('/patients', {
@@ -26,6 +40,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
       // 앱 로그인 정보가 있으면 설치 안내를 보여 주고, 없으면 바로 닫는다
       if (f.phone && f.pin) setDone(p); else onClose()
     } catch (e) { setErr((e as Error).message) }
+    finally { setSaving(false) }
   }
 
   if (done) return (
@@ -35,8 +50,12 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
         <div className="flex items-center gap-5">
           <AppQr size={144} />
           <dl className="space-y-3 text-sm">
-            <div><dt className="text-xs font-semibold text-sub">로그인 휴대폰</dt><dd className="tabular-nums">{f.phone}</dd></div>
-            <div><dt className="text-xs font-semibold text-sub">PIN</dt><dd className="tabular-nums">{f.pin}</dd></div>
+            <div><dt className="text-xs font-semibold text-sub">로그인 휴대폰</dt><dd className="tabular-nums">끝자리 {f.phone.replace(/[^0-9]/g, '').slice(-4)}</dd></div>
+            <div><dt className="text-xs font-semibold text-sub">PIN</dt><dd className="flex items-center gap-2 tabular-nums">
+              {revealPin ? f.pin : '••••••'}
+              <button type="button" className="min-h-11 text-sm text-brand" aria-pressed={revealPin}
+                onClick={() => setRevealPin(!revealPin)}>{revealPin ? '숨기기' : '15초 보기'}</button>
+            </dd></div>
             <div><dt className="text-xs font-semibold text-sub">설치 주소</dt><dd className="text-sub">{location.host}/app</dd></div>
           </dl>
         </div>
@@ -52,13 +71,13 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
           <Field label="이름"><input className={input} value={f.name} onChange={set('name')} autoFocus /></Field>
           <Field label="성별"><select className={input} value={f.sex} onChange={set('sex')}><option value="F">여</option><option value="M">남</option></select></Field>
           <Field label="생년월일"><input className={input} type="date" value={f.birthDate} onChange={set('birthDate')} /></Field>
-          <Field label="침상">
+          <Field label="침상 (필수)">
             <select className={input} value={f.bedId} onChange={set('bedId')}>
               <option value="">선택</option>{beds.map((b) => <option key={b.bedId} value={b.bedId}>{b.label}</option>)}
             </select>
           </Field>
-          <Field label="휴대폰 (환자 앱 로그인)"><input className={input} value={f.phone} onChange={set('phone')} placeholder="010-0000-0000" /></Field>
-          <Field label="앱 PIN (6자리)"><input className={input} value={f.pin} onChange={set('pin')} maxLength={6} inputMode="numeric" /></Field>
+          <Field label="휴대폰 (환자 앱 로그인)"><input className={input} type="tel" autoComplete="off" value={f.phone} onChange={set('phone')} placeholder="010-0000-0000" /></Field>
+          <Field label="앱 PIN (6자리)"><input className={input} type="password" autoComplete="new-password" value={f.pin} onChange={set('pin')} maxLength={6} inputMode="numeric" /></Field>
         </div>
         <Field label="담당 간호사">
           <select className={input} value={f.nurseId} onChange={set('nurseId')}>
@@ -69,7 +88,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
         {err && <p className="text-sm text-danger">{err}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Btn kind="ghost" onClick={onClose}>취소</Btn>
-          <Btn onClick={save} disabled={!f.name.trim()}>등록</Btn>
+          <Btn onClick={save} disabled={saving || !f.name.trim() || !f.bedId}>{saving ? '등록 중…' : '등록'}</Btn>
         </div>
       </div>
     </Modal>
