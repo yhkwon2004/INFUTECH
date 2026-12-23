@@ -67,7 +67,7 @@ Android는 **처음 설치한 APK와 같은 키로 서명된 APK만 업데이트
 
 1. 내 PC에서 키를 만듭니다 (비밀번호는 직접 정하고 잃어버리지 않게 보관):
    ```bash
-   keytool -genkeypair -keystore medipole-release.jks -storetype PKCS12 -alias medipole -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=MEDIPOLE, O=INFU RETRO, C=KR"
+   keytool -genkeypair -keystore medipole-release.jks -storetype PKCS12 -alias medipole -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=INFULAB, O=INFULAB, C=KR"
    ```
 2. GitHub 저장소 → Settings → Secrets and variables → Actions에 추가합니다:
    - `ANDROID_KEYSTORE_B64`: `base64 -w0 medipole-release.jks` 출력 (macOS는 `base64 -i medipole-release.jks`)
@@ -78,9 +78,9 @@ Android는 **처음 설치한 APK와 같은 키로 서명된 APK만 업데이트
 
 `.jks` 파일과 비밀번호는 저장소에 올리지 않습니다. 키를 잃어버리면 이미 설치한 앱을 업데이트할 수 없습니다.
 
-## MEDIPOLE 테스트와 Play 출시 구분
+## INFULAB 테스트와 Play 출시 구분
 
-- 별도 브랜치에서 `app/`을 변경하면 `MEDIPOLE Android check`가 실행됩니다. 테스트 전용 키로 AAB와 범용 APK를 만들어 7일간 보관합니다. APK 서명과 16KB ZIP 정렬을 확인합니다. 실제 기기의 네이티브 라이브러리 호환성은 별도로 시험하세요.
+- 별도 브랜치에서 `app/`을 변경하면 `INFULAB Android check`가 실행됩니다. 테스트 전용 키로 AAB와 범용 APK를 만들어 7일간 보관합니다. APK 서명과 16KB ZIP 정렬을 확인합니다. 실제 기기의 네이티브 라이브러리 호환성은 별도로 시험하세요.
 - 테스트 빌드도 기본 API 주소는 `https://infutech-server.vercel.app`입니다. 서명이 테스트용이어도 서버에는 실제 요청이 전송됩니다. 병동과 분리된 환경에서만 시험하고 별도 서버를 쓰려면 [앱 빌드 안내](../app/README.md)에 따라 `API_BASE`를 지정하세요.
 - 운영용 `app-apk`는 main에 앱 변경이 들어오거나 수동 실행할 때 동작합니다. 서명 키가 있어야 AAB가 생성되며, 키가 없는 경우 APK는 시험용입니다. 수동 실행에서 `publish`를 켜면 서명된 APK를 대시보드에 배포합니다. Google Play 제출은 별도입니다.
 - GitHub Settings → Secrets and variables → Actions → Variables에 `OPERATOR_NAME`, `PRIVACY_URL`, `SUPPORT_EMAIL`을 설정하면 운영용 AAB와 APK에 반영됩니다. 미정인 동안에는 해당 항목을 숨깁니다. 제출 전에는 세 항목 모두 실제 공개 정보로 채우고 열리는지 확인하세요.

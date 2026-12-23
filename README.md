@@ -1,8 +1,12 @@
-# INFUTECH — 4채널 스마트 수액 폴대 서비스 (INFU RETRO)
+# INFUTECH — 4채널 스마트 수액 폴대 서비스 (INFULAB)
 
 기존 수액 폴대에 다는 4채널 로드셀 보드(ESP32-S3 + ADS1232 ×2)와
 **온디바이스 CNN 이상 탐지(급속 주입 · 폐색)**, 서버 · DB · 간호사 웹 대시보드 · 환자 앱으로 이루어진 병동 서비스입니다.
 설계 문서: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · 운영 배포: [`docs/DEPLOY.md`](docs/DEPLOY.md) · 디자인 규칙: [`docs/DESIGN.md`](docs/DESIGN.md) · 코드 지도: [`docs/CODEMAP.md`](docs/CODEMAP.md)
+
+## INFULAB 웹 체험
+
+[간호사 태블릿과 환자·보호자 모바일 연동 방법](docs/WEB_PREVIEW.md)에서 가상 병동의 침상 연결, 호출·확인, 보호자 공유와 철회를 확인할 수 있습니다. Node.js 24에서 `cd web && npm ci && npm run pair:build && npm run pair:start`로 실행합니다. 아래 기존 대시보드와 분리된 체험판입니다.
 
 **제품 소개 영상 (1분 38초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
 
@@ -18,7 +22,7 @@
 | `firmware/` | ESP32-S3 Arduino 스케치 + 하드웨어 독립 C 코어 `lib/infu_core` | ESP32-S3 컴파일 통과 · 코어 골든 테스트 통과 · 실기 미검증 |
 | `server/` | Spring Boot 3.5 · Java 21 · PostgreSQL(Flyway) · MQTT · STOMP · JWT | 실행 검증 |
 | `web/` | React 19 · Vite · TypeScript · Tailwind 4 — 간호사 대시보드 | 실행 검증 |
-| `app/` | Flutter — 환자 앱 MEDIPOLE (iOS · Android · Web) | [빌드·테스트](app/README.md) · [Play 출시 준비](docs/PLAY_STORE.md) |
+| `app/` | Flutter — 환자 앱 INFULAB (iOS · Android · Web) | [빌드·테스트](app/README.md) · [Play 출시 준비](docs/PLAY_STORE.md) |
 | `simulator/` | 폴대 N대 × 4채널 가상 장치 (같은 파이프라인 · 같은 가중치) | 실행 검증 |
 
 ## 간호사 화면 설계 원칙
@@ -80,14 +84,14 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 
 - PC 브라우저(Chrome · Edge · 웨일 · Safari · Firefox)로 대시보드 주소에 접속하면 됩니다. 1366×768 노트북부터 2560×1440 모니터까지 맞춰 두었고, 큰 모니터에서는 침상 카드가 4~5열로 늘어나 한 화면에 더 많이 보입니다.
 - **바탕화면 앱으로 설치:** Chrome · Edge · 웨일에서는 상단 바의 **PC에 설치** 버튼(또는 주소창의 설치 아이콘)으로 설치합니다. 주소창 없는 별도 창으로 열리고 바탕화면 · 시작 메뉴 · 작업 표시줄에 아이콘이 생깁니다. 작업 표시줄 아이콘을 오른쪽 클릭하면 병동 · 알림 · 환자 목록으로 바로 갈 수 있습니다.
-- **바탕화면 알림:** 계정 · 설정 → PC에서 사용 → 알림 켜기. 다른 프로그램을 보고 있어도 응급 · 주의 알림이 화면 구석에 뜨고, 응급 알림은 누를 때까지 남습니다. 미확인 알림 수는 탭 · 창 제목에 `(2) INFU RETRO`처럼 표시됩니다.
+- **바탕화면 알림:** 계정 · 설정 → PC에서 사용 → 알림 켜기. 다른 프로그램을 보고 있어도 응급 · 주의 알림이 화면 구석에 뜨고, 응급 알림은 누를 때까지 남습니다. 미확인 알림 수는 탭 · 창 제목에 `(2) INFULAB`처럼 표시됩니다.
 
 ## Android 앱 설치 (APK 2종)
 
 | 앱 | 대상 | 설치 페이지 | 파일 |
 |---|---|---|---|
-| **INFU RETRO** (간호사 대시보드) | 간호사 태블릿·휴대폰 | 대시보드 주소 + `/app/dashboard` | `web/public/download/infu-dashboard.apk` (3 MB) |
-| **MEDIPOLE** (환자 앱) | 환자 휴대폰 | 대시보드 주소 + `/app` | `web/public/download/medipole.apk` (19 MB) |
+| **INFULAB** (간호사 대시보드) | 간호사 태블릿·휴대폰 | 대시보드 주소 + `/app/dashboard` | `web/public/download/infu-dashboard.apk` (3 MB) |
+| **INFULAB** (환자 앱) | 환자 휴대폰 | 대시보드 주소 + `/app` | `web/public/download/medipole.apk` (19 MB) |
 
 대시보드 **계정 · 설정 → Android 앱 설치**에 두 앱의 QR이 있습니다.
 
@@ -99,7 +103,7 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 - 직접 빌드: `cd dashboard-app && npm ci && npx cap sync android && cd android && ./gradlew assembleRelease`
 - 다른 주소를 열려면 `dashboard-app/capacitor.config.json`의 `server.url`을 바꿉니다.
 
-### 환자 앱 (MEDIPOLE)
+### 환자 앱 (INFULAB)
 
 - 설치 페이지: 대시보드 주소 뒤에 `/app` (예: https://infutech-demo.vercel.app/app). 로그인 없이 열립니다.
 - 간호사가 환자를 등록할 때 휴대폰·PIN을 넣으면 등록 직후 **설치 QR과 로그인 정보**가 뜹니다. 환자 목록의 **앱 설치 QR** 버튼으로도 열 수 있습니다.

@@ -1,10 +1,12 @@
-# MEDIPOLE Google Play 출시 준비
+# INFULAB Google Play 출시 준비
 
 **제출 전 초안입니다.** 운영자명, 공개 개인정보처리방침 주소, 지원 이메일이 정해지지 않았습니다. 실제 폴대와 Android 단말을 연결한 시험과 임상 검증도 완료되지 않았습니다. 아래 항목을 확인하고 결과를 기록한 뒤 공개 여부를 결정하세요.
 
+[태블릿과 모바일 웹 체험](WEB_PREVIEW.md)의 가상 환자 연결과 보호자 공유는 이 Android 앱의 등록 문구 및 설치 파일에 포함되지 않습니다.
+
 ## 스토어 등록 문구
 
-**앱 이름**　MEDIPOLE
+**앱 이름**　INFULAB
 
 **간단한 설명**
 
@@ -12,7 +14,7 @@
 
 **자세한 설명**
 
-MEDIPOLE은 스마트 수액 폴대를 사용하는 병동의 입원 환자를 위한 앱입니다. 병동에서 등록한 휴대폰 번호와 발급받은 6자리 PIN으로 로그인하세요. 병원에서 지원하는 경우 Google 계정도 연결할 수 있어요.
+INFULAB은 스마트 수액 폴대를 사용하는 병동의 입원 환자를 위한 앱입니다. 병동에서 등록한 휴대폰 번호와 발급받은 6자리 PIN으로 로그인하세요. 병원에서 지원하는 경우 Google 계정도 연결할 수 있어요.
 
 - 수액이 여러 개라면 채널별로 약품명, 총 용량, 남은 양을 확인하세요. 종료 시간을 예상할 수 있을 때만 표시해요.
 - 마지막으로 정보를 받은 시각과 최근 알림을 확인하세요. 작은 글씨가 불편하면 ‘글자 크게’를 눌러 보세요.
@@ -26,7 +28,8 @@ MEDIPOLE은 스마트 수액 폴대를 사용하는 병동의 입원 환자를 �
 
 | 자료 | 크기 | 파일 |
 |---|---|---|
-| 앱 아이콘 | 512 × 512 | [PNG](../app/branding/play-icon-512.png) · [원본](../app/branding/medipole.svg) |
+| 간호사 태블릿 아이콘 | 512 × 512 | [PNG](../app/branding/tablet-icon-512.png) |
+| 환자 앱 아이콘 | 512 × 512 | [PNG](../app/branding/play-icon-512.png) · [원본](../app/branding/medipole.svg) |
 | 그래픽 이미지 | 1024 × 500 | [PNG](store/feature-ko.png) · [편집용 SVG](store/feature-ko.svg) |
 | 세로 화면 시안 | 1080 × 1920 | [채널별 잔량](store/01-channels.png) · [호출 확인창](store/02-call.png) · [확인 대기](store/03-pending.png) · [간호사 확인](store/04-confirmed.png) · [로그인](store/05-login.png) |
 
@@ -62,7 +65,7 @@ python -m experiments.bag_boundary
 
 ## 이번 시험 빌드의 범위
 
-[Android 빌드 기록](https://github.com/yhkwon2004/INFUTECH/actions/runs/51213862586)에서 앱 커밋 `d610624`를 확인할 수 있습니다. 테스트 서명된 1.1.0(2)의 최소 API는 24, 대상 API는 36입니다. AAB 서명, 범용 APK 서명과 16KB ZIP 정렬 검사를 통과했습니다. APK는 arm64-v8a, armeabi-v7a, x86_64를 포함합니다.
+[Android 빌드 기록](https://github.com/yhkwon2004/INFUTECH/actions/runs/51322478404)에서 앱 커밋 `bc236fd`를 확인할 수 있습니다. 테스트 서명된 1.1.0(2)의 최소 API는 24, 대상 API는 36입니다. AAB 서명, 범용 APK 서명과 16KB ZIP 정렬 검사를 통과했습니다. APK는 arm64-v8a, armeabi-v7a, x86_64를 포함합니다.
 
 - 합쳐진 APK의 권한 목록에는 인터넷, 알림, 진동과 함께 `USE_BIOMETRIC`, `USE_FINGERPRINT`가 있습니다. 앱에서 지문이나 생체 정보를 직접 수집하는 기능은 없습니다. 정식 배포 전에 Android Studio의 Merged Manifest에서 SDK별 선언 출처와 필요성을 검토하고 Google 로그인과 보안 저장소를 실기기로 확인하세요.
 - 가상 환자 시험은 PIN 로그인으로 진행했습니다. 웹에서 Google SDK의 외부 스크립트를 불러올 때 인증서 오류가 발생해 실제 Google 계정 로그인은 검증하지 못했습니다. 앱 종료 중 푸시 수신은 보장하지 않습니다.

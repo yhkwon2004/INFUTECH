@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" xml:lang="ko">
-  <title>MEDIPOLE · 수액 잔량 확인부터 간호사 호출까지</title>
+  <title>INFULAB · 수액 잔량 확인부터 간호사 호출까지</title>
   <desc>기울어진 십자와 물방울 심벌이 그려진 수액백과 간호사 호출 벨</desc>
   <defs>
     <style>
@@ -25,7 +25,7 @@
   <circle cx="916" cy="248" r="348" fill="#2563EB"/>
   <g fill="#2563EB">
     <use href="#mark" transform="translate(88 124) scale(.46)"/>
-    <text x="148" y="161" font-size="32" letter-spacing="1">MEDIPOLE</text>
+    <text x="148" y="161" font-size="32" letter-spacing="1">INFULAB</text>
     <g font-size="56" letter-spacing="-2">
       <text x="92" y="268" fill="#0F1B33">수액 잔량 확인부터</text>
       <text x="92" y="344">간호사 호출까지</text>

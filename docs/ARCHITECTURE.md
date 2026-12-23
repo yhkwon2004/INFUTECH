@@ -1,4 +1,4 @@
-# INFU RETRO 서비스 아키텍처 (v1)
+# INFULAB 서비스 아키텍처 (v1)
 
 4채널 수액 모니터링 보드(ESP32-S3 + ADS1232 ×2)를 이용한 병동 서비스.
 기존 팀 저장소(Smart_IV_Pole)의 화면 구성과 도메인(환자 · 폴대 · 처방 · 알림)을 이어받고,
@@ -19,7 +19,7 @@
 | `firmware/` | PlatformIO(ESP32-S3, Arduino). `lib/infu_core`는 하드웨어 독립 C 코드로 PC에서 골든 벡터 테스트 |
 | `server/` | Spring Boot 3.5 / Java 21 — MQTT 수집, REST, STOMP, 알림 엔진, JWT 인증, Flyway |
 | `web/` | React 19 + Vite + TypeScript + Tailwind 4 — 간호사 대시보드 |
-| `app/` | Flutter — 환자 · 보호자 앱 (기존 MEDIPOLE 화면 계승) |
+| `app/` | Flutter — 환자 · 보호자 앱 (기존 INFULAB 화면 계승) |
 | `simulator/` | 폴대 N대 × 4채널 가상 장치 (Python, MQTT) |
 | `broker/` | Mosquitto 설정, `docker-compose.yml` |
 
