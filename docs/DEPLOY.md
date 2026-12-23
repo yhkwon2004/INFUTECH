@@ -77,3 +77,12 @@ Android는 **처음 설치한 APK와 같은 키로 서명된 APK만 업데이트
 4. 버전을 올릴 때는 환자 앱은 `app/pubspec.yaml`의 `version: 1.0.1+2`처럼 `+` 뒤 숫자를, 대시보드 앱은 `dashboard-app/android/app/build.gradle`의 `versionCode`를 반드시 올립니다.
 
 `.jks` 파일과 비밀번호는 저장소에 올리지 않습니다. 키를 잃어버리면 이미 설치한 앱을 업데이트할 수 없습니다.
+
+## MEDIPOLE 테스트와 Play 출시 구분
+
+- 별도 브랜치에서 `app/`을 변경하면 `MEDIPOLE Android check`가 실행됩니다. 테스트 전용 키로 AAB와 범용 APK를 만들어 7일간 보관합니다. APK 서명과 16KB ZIP 정렬을 확인합니다. 실제 기기의 네이티브 라이브러리 호환성은 별도로 시험하세요.
+- 테스트 빌드도 기본 API 주소는 `https://infutech-server.vercel.app`입니다. 서명이 테스트용이어도 서버에는 실제 요청이 전송됩니다. 병동과 분리된 환경에서만 시험하고 별도 서버를 쓰려면 [앱 빌드 안내](../app/README.md)에 따라 `API_BASE`를 지정하세요.
+- 운영용 `app-apk`는 main에 앱 변경이 들어오거나 수동 실행할 때 동작합니다. 서명 키가 있어야 AAB가 생성되며, 키가 없는 경우 APK는 시험용입니다. 수동 실행에서 `publish`를 켜면 서명된 APK를 대시보드에 배포합니다. Google Play 제출은 별도입니다.
+- GitHub Settings → Secrets and variables → Actions → Variables에 `OPERATOR_NAME`, `PRIVACY_URL`, `SUPPORT_EMAIL`을 설정하면 운영용 AAB와 APK에 반영됩니다. 미정인 동안에는 해당 항목을 숨깁니다. 제출 전에는 세 항목 모두 실제 공개 정보로 채우고 열리는지 확인하세요.
+- Android 패키지 이름은 `com.infuretro.medipole`입니다. Play의 업로드 키와 앱 서명 키가 다를 수 있습니다. 설치된 APK와 새 APK의 서명 인증서를 대조하고 Google 로그인에는 실제 배포 인증서의 SHA-1을 등록하세요. ABI별 APK는 버전 코드에 가산값이 붙을 수 있으므로 기존 배포본과 Play Console 양쪽의 최대 버전 코드를 확인하세요.
+- [Play 출시 준비](PLAY_STORE.md)에서 운영 정보, 의료기기 해당 여부, 앱 접근 권한 및 실기 시험 기록을 확인한 후 내부 테스트를 진행하세요.

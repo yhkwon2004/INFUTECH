@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" xml:lang="ko">
+  <title>MEDIPOLE · 수액 잔량 확인부터 간호사 호출까지</title>
+  <desc>하트 물방울이 그려진 수액백과 간호사 호출 벨</desc>
+  <defs>
+    <style>
+      @font-face {
+        font-family: "Pretendard Variable";
+        src: url("../../app/assets/fonts/PretendardVariable.ttf") format("truetype");
+        font-weight: 100 900;
+      }
+      text { font-family: "Pretendard Variable", sans-serif; font-weight: 700; }
+    </style>
+    <!-- app/branding/medipole.svg -->
+    <path id="mark" fill-rule="evenodd" d="
+      M50.4 16 Q54 12 57.6 16
+      C66.3 25.7 83 45.5 83 59
+      C83 75.02 70.02 88 54 88
+      C37.98 88 25 75.02 25 59
+      C25 45.5 41.7 25.7 50.4 16 Z
+      M54 51
+      C48 43.5 38 47.5 38 56
+      C38 62.4 45.1 68.3 52.3 73.4
+      Q54 74.6 55.7 73.4
+      C62.9 68.3 70 62.4 70 56
+      C70 47.5 60 43.5 54 51 Z"/>
+  </defs>
+  <rect width="1024" height="500" fill="#EEF3FE"/>
+  <circle cx="916" cy="248" r="348" fill="#2563EB"/>
+  <g fill="#2563EB">
+    <use href="#mark" transform="translate(80 120) scale(.6)"/>
+    <text x="144" y="164" font-size="32" letter-spacing="1">MEDIPOLE</text>
+    <g font-size="56" letter-spacing="-2">
+      <text x="92" y="268" fill="#0F1B33">수액 잔량 확인부터</text>
+      <text x="92" y="344">간호사 호출까지</text>
+    </g>
+  </g>
+
+  <!-- Hanger, clear bag and tubing -->
+  <g fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <path d="M752 -8V100" stroke-width="8"/>
+    <path d="M752 336v48a36 36 0 0 0 36 36h60a36 36 0 1 0-36-36v60a40 40 0 0 0 40 40h180" stroke-width="8"/>
+  </g>
+  <rect x="740" y="320" width="24" height="40" rx="8" fill="#EEF3FE"/>
+  <rect x="732" y="350" width="40" height="12" rx="4" fill="#FFFFFF"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M688 112H716Q720 112 724 104L732 88Q736 80 744 80H760Q768 80 772 88L780 104Q784 112 788 112H816A24 24 0 0 1 840 136V284Q840 316 808 324L768 332H736L696 324Q664 316 664 284V136A24 24 0 0 1 688 112Z
+    M740 100a12 12 0 1 1 24 0a12 12 0 1 1-24 0"/>
+  <path d="M752 80V100" fill="none" stroke="#EEF3FE" stroke-width="8" stroke-linecap="round"/>
+  <path d="M676 200Q710 176 752 192T828 184V284Q828 306 804 312L764 320H740L700 312Q676 306 676 284Z" fill="#2563EB" fill-opacity=".2"/>
+  <g stroke="#2563EB" stroke-width="4" opacity=".6" stroke-linecap="round">
+    <path d="M684 148h20m-20 20h12m-12 20h20m-20 20h12m-12 20h20m-20 20h12m-12 20h20"/>
+  </g>
+  <use href="#mark" x="698" y="196" fill="#2563EB"/>
+  <g fill="#FFFFFF" opacity=".72">
+    <circle cx="796" cy="224" r="8"/><circle cx="788" cy="248" r="4"/>
+    <circle cx="716" cy="288" r="4"/>
+  </g>
+
+  <!-- Call bell -->
+  <circle cx="880" cy="248" r="76" fill="#2563EB"/>
+  <circle cx="880" cy="248" r="64" fill="#FFFFFF"/>
+  <g fill="#2563EB">
+    <path d="M860 240a20 20 0 0 1 40 0c0 16 8 16 8 20a4 4 0 0 1-4 4h-48a4 4 0 0 1-4-4c0-4 8-4 8-20Z"/>
+    <circle cx="880" cy="220" r="6"/>
+    <path d="M872 270a8 8 0 0 0 16 0Z"/>
+  </g>
+  <path d="M856 220q-10 8-10 24m58-24q10 8 10 24" stroke="#2563EB" stroke-width="6" fill="none" stroke-linecap="round"/>
+</svg>

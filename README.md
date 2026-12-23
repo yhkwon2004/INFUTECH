@@ -18,7 +18,7 @@
 | `firmware/` | ESP32-S3 Arduino 스케치 + 하드웨어 독립 C 코어 `lib/infu_core` | ESP32-S3 컴파일 통과 · 코어 골든 테스트 통과 · 실기 미검증 |
 | `server/` | Spring Boot 3.5 · Java 21 · PostgreSQL(Flyway) · MQTT · STOMP · JWT | 실행 검증 |
 | `web/` | React 19 · Vite · TypeScript · Tailwind 4 — 간호사 대시보드 | 실행 검증 |
-| `app/` | Flutter — 환자 앱 MEDIPOLE (iOS · Android · Web) | 웹 빌드 실행 검증 |
+| `app/` | Flutter — 환자 앱 MEDIPOLE (iOS · Android · Web) | [빌드·테스트](app/README.md) · [Play 출시 준비](docs/PLAY_STORE.md) |
 | `simulator/` | 폴대 N대 × 4채널 가상 장치 (같은 파이프라인 · 같은 가중치) | 실행 검증 |
 
 ## 간호사 화면 설계 원칙
@@ -34,16 +34,16 @@
 지속 확인(3 + m회 연속 · 확률 ≥ 0.9) + 물리 확인(평균 유속이 기준의 ±50 % 밖) → 경보.
 서버는 같은 가중치로 경보 패턴을 **재검증**해 함께 기록합니다.
 
-합성 데이터 시나리오 평가 (`ml/artifacts/report.md`):
+기존 합성 데이터 평가(`ml/artifacts/report.md`)와 현재 Python·C 구현 비교 결과입니다.
 
 | 지표 | 값 |
 |---|---|
 | 정상 유속 오경보 | 0.137 회/h (채널당, 73 h) |
 | 급속 주입 재현율 · 지연 중앙값 | 0.98 · 13 s |
 | 폐색 재현율 · 지연 중앙값 | 0.98 · 15 s |
-| Python ↔ C 펌웨어 일치 | 8 시나리오 3,864 스텝 불일치 0 |
+| Python ↔ C 펌웨어 일치 | 기본 8개 + 처방·센서 회귀 7개 시나리오, 6,232 스텝 불일치 0 |
 
-> 합성 신호로 학습 · 평가한 수치입니다. 실제 병동 데이터로 재학습 · 검증해야 합니다.
+> 모델 성능은 기존 합성 신호 평가 결과입니다. 이번 변경에서 모델을 재학습하지 않았습니다. Python과 C의 일치는 구현 간 비교 결과입니다. 소형 수액백에서는 소진 전에 백 미감지로 전환되는 사례가 있어 [실기 검증](docs/PLAY_STORE.md)이 필요합니다.
 
 ## 빠르게 실행 (Docker 없이)
 
@@ -105,23 +105,21 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 - 간호사가 환자를 등록할 때 휴대폰·PIN을 넣으면 등록 직후 **설치 QR과 로그인 정보**가 뜹니다. 환자 목록의 **앱 설치 QR** 버튼으로도 열 수 있습니다.
 - 내려받는 파일은 `web/public/download/medipole.apk`(arm64, Android 7.0 이상)이고, 크기·SHA-256은 `medipole.json`에 있습니다.
 - 앱은 기본으로 운영 서버(`https://infutech-server.vercel.app`)에 붙습니다. 로컬 서버로 바꾸려면 빌드할 때 `--dart-define=API_BASE=...`를 줍니다.
-- 수액 상태가 바뀌거나(주의·응급) 간호사가 호출을 확인하면 휴대폰 알림이 옵니다.
-
-직접 빌드:
-
-```bash
-cd app && flutter build apk --release --split-per-abi
-```
-
-`app/android/key.properties`(저장소에 올리지 않음)가 있으면 그 키로 서명하고, 없으면 디버그 키로 서명합니다. CI(`.github/workflows/app-apk.yml`)는 `app/`이 바뀔 때마다 APK를 빌드해 Actions 아티팩트로 올리고, 수동 실행에서 `publish`를 켜면 설치 페이지의 APK를 교체합니다. 서명 키 설정은 `docs/DEPLOY.md`의 '환자 앱 서명 키'를 보세요.
+- ‘내 계정’에서 휴대폰 알림을 켤 수 있습니다. 앱이 동작 중일 때 주의·응급 상태 변화와 간호사의 호출 확인을 알립니다. 앱이 종료되면 수신이 보장되지 않습니다.
+- [환자 앱 개발 및 빌드](app/README.md) · [서명 설정](docs/DEPLOY.md) · [Play 스토어 등록 자료와 점검표](docs/PLAY_STORE.md)
+- 설치 페이지 파일은 수동 배포 때만 교체됩니다. 별도 브랜치의 Actions 결과물은 테스트 서명을 사용합니다.
 
 ## 테스트
 
+저장소 루트에서 각 명령을 실행합니다. Python 환경에는 NumPy, 서버에는 Java 21과 Gradle 8, 간호사 웹에는 Node 22.13 이상이 필요합니다.
+
 ```bash
-make -C firmware/test/host            # C 코어 ↔ Python 골든 벡터
-cd ml && python train.py              # 재학습 → export_c.py → golden.py 로 펌웨어 갱신
-cd app && flutter test
-cd web && npm run build
+(cd ml && python golden.py && python -m unittest -v test_prescription)
+make -C firmware/test/host
+(cd ml && python -m experiments.bag_boundary)
+(cd server && gradle test bootJar)
+(cd app && flutter pub get --enforce-lockfile && flutter analyze --no-pub && flutter test --no-pub)
+(cd web && npm ci && npm test && npm run build)
 ```
 
 ## 펌웨어
