@@ -367,7 +367,8 @@ static void serialCommand(String line) {
 // ─── 부저 ──────────────────────────────────────────────────────────────
 static void updateBuzzer(uint32_t ms) {
   bool alarm = false;
-  for (int i = 0; i < N_CH; i++) if (hasLast[i] && last[i].fsm == FSM_ALARM) alarm = true;
+  // 측정이 끊겨도 확인 전인 경보는 유지한다.
+  for (int i = 0; i < N_CH; i++) if (ch[i].fsm == FSM_ALARM) alarm = true;
   bool on = buzzerManual ? ((ms / 150) % 2) : alarm ? ((ms % 1000) < 120 || ((ms % 1000) > 240 && (ms % 1000) < 360)) : false;
   digitalWrite(PIN_BUZZER, on);
 }
@@ -424,12 +425,15 @@ void loop() {
     for (int i = 0; i < N_CH; i++) {
       double raw;
       bool ok = (i < 2 ? adc1 : adc2).take(i % 2, raw);
-      if (!ok) continue;                          // 이번 초에 블록이 없으면 건너뜀 (칼만이 다음 값을 기다림)
-      rawNow[i] = raw;
+      // 지난 측정값을 재전송하면 서버가 updatedAt과 종료 예상을 계속 연장한다.
+      hasLast[i] = false;
+      if (!ok) continue;
       double g = (raw - offs[i]) * scale[i];
+      if (!isfinite(g)) continue;
+      rawNow[i] = raw;
       infu_channel_step(&ch[i], g, &last[i]);
-      hasLast[i] = true;
       uint32_t ev = last[i].events;
+      hasLast[i] = (ev & EV_HELD) == 0;
       for (int b = 0; b < 11; b++)
         if ((ev & (1u << b)) && (1u << b) != EV_HELD && (1u << b) != EV_CALIB_RETRY) sendEvent(i, EV_NAMES[b], &last[i]);
     }

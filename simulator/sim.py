@@ -185,7 +185,7 @@ class Pole:
         chs = []
         with self.lock:
             for i, o in enumerate(self.last):
-                if o is None: continue
+                if o is None or "HELD" in o.events: continue
                 d = {"i": i + 1, "ph": o.phase, "w": round(o.w or 0.0, 2), "flow": round(o.flow_mlh, 1),
                      "rem": round(max(o.remaining_ml, 0.0), 1),
                      "eta": -1 if o.eta_s < 0 else round(o.eta_s / self.speed),

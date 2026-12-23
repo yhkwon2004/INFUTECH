@@ -88,7 +88,7 @@ typedef struct {
     double w, p, w_prev;
     double hist[INFU_HIST_LEN]; int hist_n;
     int   m;
-    int   k_phase;
+    int   warm, k_phase;   /* 백을 건 뒤 유효 샘플 수(최대 T_WARM_RX), 현재 자가측정 길이 */
     double w0, vn, vn0;
     int8_t ring[INFU_WINDOW]; int n_states;
     infu_fsm_t fsm; infu_label_t label_run; int run;

@@ -118,7 +118,8 @@ class Channel:
         self.cnn = cnn or cnn_forward          # 평가 속도용으로 벡터화된 forward를 넣을 수 있음
         self.k_fixed, self.p_min, self.gate = k_confirm, p_min, gate
         self.k_confirm = k_confirm or K_CONFIRM
-        self.tare_g, self.bag_ml, self.rx_mlh = tare_g, bag_ml, rx_mlh
+        self.tare_g, self.bag_ml = tare_g, bag_ml
+        self.rx_mlh = rx_mlh if rx_mlh is not None and rx_mlh > 0 else None
         self.drop_g = DENSITY / drip_set
         self.t = 0
         self._to_idle()
@@ -126,10 +127,33 @@ class Channel:
     # 외부 입력 -------------------------------------------------------
     def set_prescription(self, rx_mlh: float | None, bag_ml: float | None = None, tare_g: float | None = None,
                          drip_set: int | None = None):
-        self.rx_mlh = rx_mlh
-        if drip_set: self.drop_g = DENSITY / drip_set
+        prev_rx, prev_drop = self.rx_mlh, self.drop_g
+        self.rx_mlh = rx_mlh if rx_mlh is not None and rx_mlh > 0 else None
+        if drip_set is not None and drip_set > 0: self.drop_g = DENSITY / drip_set
         if bag_ml: self.bag_ml = bag_ml
         if tare_g is not None: self.tare_g = tare_g
+        if (self.rx_mlh, self.drop_g) == (prev_rx, prev_drop):
+            return  # 재접속으로 같은 설정을 다시 받아도 진행 중 판정을 유지한다.
+        if self.phase == "CALIB" and self.rx_mlh is not None:
+            self.phase = "SETTLING"  # 백을 건 뒤 남은 안정화 시간만 기다린다.
+        if self.phase == "SETTLING":
+            self.hist = []
+        if self.phase != "MONITOR":
+            return
+
+        # 차분과 투표를 새로 모으되 이미 확정된 경보와 잔량 알림 기록은 유지한다.
+        self.hist = []; self.flow = 0.0
+        self.ring = [0] * WINDOW; self.n_states = 0
+        self.last_probs = self.last_label = self.label_run = None
+        self.run = 0
+        if self.fsm == "SUSPECT": self.fsm = "MONITOR"
+        if self.rx_mlh is not None:
+            self._start_monitor(self.rx_mlh * DENSITY / 3600.0)
+        elif prev_rx is not None:
+            self.phase = "SETTLING"  # 다음 유효 샘플을 자가측정의 시작점으로 쓴다.
+            self.vn = self.vn0 = None
+        else:
+            self._set_window()  # 자가측정 중 점적 세트만 변경
 
     def ack(self):
         """간호사 조치 완료 → ALARM/SUSPECT 해제, 패턴이 정상으로 돌아올 때까지 RECOVER."""
@@ -141,7 +165,7 @@ class Channel:
         self.phase = "IDLE"
         self.w = None; self.p = P_INIT; self.w_prev = None
         self.hist = []; self.m = 1          # 최근 Ŵ (최대 M_MAX+1개), 차분 창 길이
-        self.k_phase = 0; self.w0 = 0.0; self.vn = None
+        self.warm = self.k_phase = 0; self.w0 = 0.0; self.vn = None
         self.ring = [0] * WINDOW; self.n_states = 0
         self.fsm, self.label_run, self.run = "MONITOR", None, 0
         self.flow = 0.0; self.big = 0
@@ -156,6 +180,9 @@ class Channel:
         self.t += 1
         ev = []
         s, v, probs, label = 0, 0.0, None, None
+        # 변환에 실패한 샘플은 백 분리나 소진으로 해석하지 않는다.
+        if not math.isfinite(z):
+            return self._out(ev, s, v, probs, label, held=True)
         if z < MIN_BAG_G:
             if self.phase != "IDLE":
                 ev.append("BAG_REMOVED")
@@ -175,20 +202,26 @@ class Channel:
                 return self._out(ev, s, v, probs, label)
             return self._out(ev, s, v, probs, label, held=True)
         self.big = 0
-        k = p_prior / (p_prior + R_MEAS)
         self.w_prev = self.w
-        self.w = self.w + k * innov
-        self.p = (1.0 - k) * p_prior
-        self.k_phase += 1
+        if not self.hist and self.warm:
+            # 급감속 때 이전 칼만 지연분이 급속 주입처럼 보이지 않게 첫 유효값으로 재시작.
+            self.w = z; self.p = P_INIT
+        else:
+            k = p_prior / (p_prior + R_MEAS)
+            self.w = self.w + k * innov
+            self.p = (1.0 - k) * p_prior
+        if self.warm < T_WARM_RX: self.warm += 1
         self.hist = (self.hist + [self.w])[-HIST_LEN:]
 
+        monitoring = self.phase == "MONITOR"
         if self.phase == "SETTLING":
-            if self.k_phase >= (T_WARM_RX if self.rx_mlh else T_WARM):
+            if self.warm >= (T_WARM_RX if self.rx_mlh else T_WARM):
                 if self.rx_mlh:
                     self._start_monitor(self.rx_mlh * DENSITY / 3600.0); ev.append("MONITOR_START")
                 else:
                     self.phase = "CALIB"; self.w0 = self.w; self.k_phase = 0
         elif self.phase == "CALIB":
+            self.k_phase += 1
             enough = (self.w0 - self.w) >= CALIB_DROPS * self.drop_g
             if (self.k_phase >= T_SETTLE and enough) or self.k_phase >= T_SETTLE_MAX:
                 vn = (self.w0 - self.w) / (self.k_phase * DT)
@@ -196,14 +229,16 @@ class Channel:
                     self._start_monitor(vn); ev.append("MONITOR_START")
                 else:
                     self.w0 = self.w; self.k_phase = 0; ev.append("CALIB_RETRY")
-        elif self.phase == "MONITOR":
+        elif monitoring and len(self.hist) > 1:
             m = min(self.m, len(self.hist) - 1)
             v = (self.hist[-1 - m] - self.w) / (m * DT)          # m초 차분 유속
             r = (v - self.vn) / self.vn
             s = -1 if r < -TAU else (1 if r > TAU else 0)
             self.ring = self.ring[1:] + [s]
             self.n_states = min(self.n_states + 1, WINDOW)
-            self.flow = v if self.flow == 0.0 else self.flow + FLOW_ALPHA * (v - self.flow)
+            # 짧은 차분의 잡음이 EMA 초기값과 종료 예상에 오래 남지 않도록 온전한 창부터 쓴다.
+            if m == self.m:
+                self.flow = v if self.flow == 0.0 else self.flow + FLOW_ALPHA * (v - self.flow)
             if self.rx_mlh is None and self.fsm == "MONITOR" and s == 0:
                 # 처방 유속이 없을 때만: 정상 구간의 유속으로 기준값을 천천히 갱신 (처방이 있으면 처방 대비 편차 자체가 알릴 일)
                 self.vn = min(max(self.vn + VN_ALPHA * (v - self.vn), self.vn0 * (1 - VN_BOUND)), self.vn0 * (1 + VN_BOUND))
@@ -212,6 +247,7 @@ class Channel:
                 ki = int(np.argmax(probs)); label = CLASSES[ki]
                 self.last_probs, self.last_label = probs, label
                 ev += self._fsm(label, float(probs[ki]))
+        if monitoring:
             rem = self.remaining_ml()
             if rem <= EMPTY_ML and not self.empty_sent:
                 self.empty_sent = True; ev.append("EMPTY")
@@ -222,7 +258,10 @@ class Channel:
     def _start_monitor(self, vn: float):
         """기준 유속 확정 → 감시 시작. 방울이 드문 저유속에서는 차분 창을 늘려 양자화 잡음을 줄인다."""
         self.vn = vn; self.vn0 = vn; self.phase = "MONITOR"
-        self.m = int(min(M_MAX, max(1, math.ceil(DROPS_PER_STEP * self.drop_g / vn))))
+        self._set_window()
+
+    def _set_window(self):
+        self.m = int(min(M_MAX, max(1, math.ceil(DROPS_PER_STEP * self.drop_g / self.vn))))
         self.k_confirm = self.k_fixed or (K_CONFIRM + self.m)
 
     def _fsm(self, label: str, pmax: float) -> list:

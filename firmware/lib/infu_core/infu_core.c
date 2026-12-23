@@ -8,7 +8,7 @@ static void to_idle(infu_channel_t *c) {
     c->phase = PH_IDLE;
     c->has_w = false; c->w = 0; c->p = INFU_P_INIT; c->w_prev = 0;
     c->hist_n = 0; c->m = 1;
-    c->k_phase = 0; c->w0 = 0; c->vn = 0; c->vn0 = 0;
+    c->warm = c->k_phase = 0; c->w0 = 0; c->vn = 0; c->vn0 = 0;
     memset(c->ring, 0, sizeof c->ring); c->n_states = 0;
     c->fsm = FSM_MONITOR; c->label_run = LAB_NONE; c->run = 0;
     c->flow = 0; c->big = 0;
@@ -19,18 +19,11 @@ void infu_channel_init(infu_channel_t *c, const infu_weights_t *W, double tare_g
                        double rx_mlh, int drip_set) {
     memset(c, 0, sizeof *c);
     c->W = W;
-    c->tare_g = tare_g; c->bag_ml = bag_ml; c->rx_mlh = rx_mlh;
+    c->tare_g = tare_g; c->bag_ml = bag_ml; c->rx_mlh = rx_mlh > 0 ? rx_mlh : 0;
     c->drop_g = INFU_DENSITY / (double)(drip_set > 0 ? drip_set : 20);
     c->k_fixed = 0; c->k_confirm = INFU_K_CONFIRM; c->p_min = INFU_P_MIN_VOTE; c->gate = true;
     c->t = 0;
     to_idle(c);
-}
-
-void infu_channel_set_prescription(infu_channel_t *c, double rx_mlh, double bag_ml, double tare_g, int drip_set) {
-    c->rx_mlh = rx_mlh;
-    if (bag_ml > 0) c->bag_ml = bag_ml;
-    if (tare_g >= 0) c->tare_g = tare_g;
-    if (drip_set > 0) c->drop_g = INFU_DENSITY / (double)drip_set;
 }
 
 void infu_channel_ack(infu_channel_t *c) {
@@ -50,13 +43,44 @@ static void restart_settling(infu_channel_t *c, double z) {
     c->phase = PH_SETTLING; c->has_w = true; c->w = z; c->w_prev = z; c->p = INFU_P_INIT;
 }
 
-static void start_monitor(infu_channel_t *c, double vn) {
-    c->vn = vn; c->vn0 = vn; c->phase = PH_MONITOR;
-    double m = ceil(INFU_DROPS_PER_STEP * c->drop_g / vn);
+static void set_window(infu_channel_t *c) {
+    double m = ceil(INFU_DROPS_PER_STEP * c->drop_g / c->vn);
     if (m < 1) m = 1;
     if (m > INFU_M_MAX) m = INFU_M_MAX;
     c->m = (int)m;
     c->k_confirm = c->k_fixed > 0 ? c->k_fixed : INFU_K_CONFIRM + c->m;
+}
+
+static void start_monitor(infu_channel_t *c, double vn) {
+    c->vn = vn; c->vn0 = vn; c->phase = PH_MONITOR;
+    set_window(c);
+}
+
+void infu_channel_set_prescription(infu_channel_t *c, double rx_mlh, double bag_ml, double tare_g, int drip_set) {
+    double prev_rx = c->rx_mlh, prev_drop = c->drop_g;
+    c->rx_mlh = rx_mlh > 0 ? rx_mlh : 0;
+    if (bag_ml > 0) c->bag_ml = bag_ml;
+    if (tare_g >= 0) c->tare_g = tare_g;
+    if (drip_set > 0) c->drop_g = INFU_DENSITY / (double)drip_set;
+    if (prev_rx == c->rx_mlh && prev_drop == c->drop_g) return;
+
+    if (c->phase == PH_CALIB && c->rx_mlh > 0) c->phase = PH_SETTLING;
+    if (c->phase == PH_SETTLING) c->hist_n = 0;
+    if (c->phase != PH_MONITOR) return;
+
+    /* 이전 기준의 차분과 투표를 지우되 ALARM/RECOVER와 잔량 경보는 유지한다. */
+    c->hist_n = 0; c->flow = 0;
+    memset(c->ring, 0, sizeof c->ring); c->n_states = 0;
+    c->label_run = LAB_NONE; c->run = 0;
+    if (c->fsm == FSM_SUSPECT) c->fsm = FSM_MONITOR;
+    if (c->rx_mlh > 0) {
+        start_monitor(c, c->rx_mlh * INFU_DENSITY / 3600.0);
+    } else if (prev_rx > 0) {
+        c->phase = PH_SETTLING;  /* 다음 유효 샘플부터 자가측정 */
+        c->vn = c->vn0 = 0;
+    } else {
+        set_window(c);
+    }
 }
 
 /* 물리 확인: 확인 구간 전체의 평균 유속이 실제로 허용 범위 밖인가 (짧은 방울 몰림은 평균이 돌아온다) */
@@ -100,6 +124,9 @@ void infu_channel_step(infu_channel_t *c, double z, infu_output_t *o) {
     uint32_t ev = 0; int8_t s = 0; double v = 0.0;
     c->t++;
     o->has_probs = false; o->label = LAB_NONE;
+    if (!isfinite(z)) {
+        fill_out(c, o, EV_HELD, s, v); return;
+    }
     if (z < INFU_MIN_BAG_G) {
         if (c->phase != PH_IDLE) { ev |= EV_BAG_REMOVED; to_idle(c); }
         fill_out(c, o, ev, s, v); return;
@@ -118,34 +145,43 @@ void infu_channel_step(infu_channel_t *c, double z, infu_output_t *o) {
         fill_out(c, o, ev, s, v); return;
     }
     c->big = 0;
-    double k = p_prior / (p_prior + INFU_R_MEAS);
     c->w_prev = c->w;
-    c->w = c->w + k * innov;
-    c->p = (1.0 - k) * p_prior;
-    c->k_phase++;
+    if (!c->hist_n && c->warm) {
+        /* 처방 변경 전 칼만 지연분을 새 유속에 섞지 않는다. */
+        c->w = z; c->p = INFU_P_INIT;
+    } else {
+        double k = p_prior / (p_prior + INFU_R_MEAS);
+        c->w = c->w + k * innov;
+        c->p = (1.0 - k) * p_prior;
+    }
+    if (c->warm < INFU_T_WARM_RX) c->warm++;
     if (c->hist_n < INFU_HIST_LEN) c->hist[c->hist_n++] = c->w;
     else { memmove(c->hist, c->hist + 1, sizeof(double) * (INFU_HIST_LEN - 1)); c->hist[INFU_HIST_LEN - 1] = c->w; }
 
+    bool monitoring = c->phase == PH_MONITOR;
     if (c->phase == PH_SETTLING) {
-        if (c->k_phase >= (c->rx_mlh > 0 ? INFU_T_WARM_RX : INFU_T_WARM)) {
+        if (c->warm >= (c->rx_mlh > 0 ? INFU_T_WARM_RX : INFU_T_WARM)) {
             if (c->rx_mlh > 0) { start_monitor(c, c->rx_mlh * INFU_DENSITY / 3600.0); ev |= EV_MONITOR_START; }
             else { c->phase = PH_CALIB; c->w0 = c->w; c->k_phase = 0; }
         }
     } else if (c->phase == PH_CALIB) {
+        c->k_phase++;
         bool enough = (c->w0 - c->w) >= INFU_CALIB_DROPS * c->drop_g;
         if ((c->k_phase >= INFU_T_SETTLE && enough) || c->k_phase >= INFU_T_SETTLE_MAX) {
             double vn = (c->w0 - c->w) / (double)c->k_phase;
             if (vn >= INFU_V_MIN && vn <= INFU_V_MAX) { start_monitor(c, vn); ev |= EV_MONITOR_START; }
             else { c->w0 = c->w; c->k_phase = 0; ev |= EV_CALIB_RETRY; }
         }
-    } else if (c->phase == PH_MONITOR) {
+    } else if (monitoring && c->hist_n > 1) {
         int m = c->m < c->hist_n - 1 ? c->m : c->hist_n - 1;
         v = (c->hist[c->hist_n - 1 - m] - c->w) / (double)m;
         double r = (v - c->vn) / c->vn;
         s = r < -INFU_TAU ? -1 : (r > INFU_TAU ? 1 : 0);
         memmove(c->ring, c->ring + 1, INFU_WINDOW - 1); c->ring[INFU_WINDOW - 1] = s;
         if (c->n_states < INFU_WINDOW) c->n_states++;
-        c->flow = c->flow == 0.0 ? v : c->flow + INFU_FLOW_ALPHA * (v - c->flow);
+        /* 처방 변경 뒤 유속 EMA와 종료 예상은 온전한 차분 창부터 갱신한다. */
+        if (m == c->m)
+            c->flow = c->flow == 0.0 ? v : c->flow + INFU_FLOW_ALPHA * (v - c->flow);
         if (c->rx_mlh <= 0 && c->fsm == FSM_MONITOR && s == 0) {
             double vn = c->vn + INFU_VN_ALPHA * (v - c->vn);
             double lo = c->vn0 * (1 - INFU_VN_BOUND), hi = c->vn0 * (1 + INFU_VN_BOUND);
@@ -158,6 +194,8 @@ void infu_channel_step(infu_channel_t *c, double z, infu_output_t *o) {
             o->has_probs = true; o->label = (infu_label_t)ki;
             ev |= run_fsm(c, (infu_label_t)ki, o->probs[ki]);
         }
+    }
+    if (monitoring) {
         double rem = infu_remaining_ml(c);
         if (rem <= INFU_EMPTY_ML && !c->empty_sent) { c->empty_sent = true; ev |= EV_EMPTY; }
         else if (100.0 * rem / c->bag_ml < INFU_LOW_PCT && !c->low_sent) { c->low_sent = true; ev |= EV_LOW; }
