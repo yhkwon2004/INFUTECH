@@ -3,9 +3,10 @@
     "short_name": "MEDIPOLE",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#26C6DA",
-    "theme_color": "#26C6DA",
-    "description": "A new Flutter project.",
+    "background_color": "#2563EB",
+    "theme_color": "#2563EB",
+    "lang": "ko",
+    "description": "내 수액 상태와 알림을 확인하고 간호사를 호출할 수 있어요.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

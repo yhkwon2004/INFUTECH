@@ -1,6 +1,6 @@
 import java.util.Properties
 
-// 릴리스 서명: android/key.properties(+ keystore)가 있으면 그 키로, 없으면 디버그 키로 서명한다.
+// 릴리스 서명: android/key.properties(+ keystore)가 있으면 그 키로, 테스트 빌드에만 디버그 키를 명시적으로 허용한다.
 // key.properties · keystore 는 저장소에 올리지 않는다 (.gitignore). CI는 GitHub Secrets 에서 만든다.
 val keyProps = Properties().apply {
     val f = rootProject.file("key.properties")
@@ -12,6 +12,9 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val testSigning = providers.environmentVariable("MEDIPOLE_TEST_SIGNING").orNull == "true"
+val hasReleaseKey = keyProps.getProperty("storeFile") != null
 
 android {
     namespace = "com.infuretro.medipole"
@@ -40,7 +43,7 @@ android {
     }
 
     signingConfigs {
-        if (keyProps.getProperty("storeFile") != null) {
+        if (hasReleaseKey) {
             create("release") {
                 storeFile = file(keyProps.getProperty("storeFile"))
                 storePassword = keyProps.getProperty("storePassword")
@@ -52,7 +55,16 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = if (testSigning) signingConfigs.getByName("debug")
+                            else signingConfigs.findByName("release")
+        }
+    }
+}
+
+if (!hasReleaseKey && !testSigning) {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            throw GradleException("릴리스 서명에 android/key.properties가 필요합니다. 테스트 전용은 MEDIPOLE_TEST_SIGNING=true 를 명시하세요.")
         }
     }
 }

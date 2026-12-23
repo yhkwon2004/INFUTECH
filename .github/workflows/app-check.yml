@@ -1,0 +1,47 @@
+name: MEDIPOLE Android check
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['app/**', '.github/workflows/app-check.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: medipole-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - name: 테스트용 앱 번들 및 APK 빌드
+        env:
+          MEDIPOLE_TEST_SIGNING: 'true'
+        run: |
+          flutter build appbundle --release --no-pub
+          flutter build apk --release --no-pub
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab
+          unzip -tq build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medipole-test-only-${{ github.run_number }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/app/outputs/flutter-apk/app-release.apk
