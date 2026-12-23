@@ -45,6 +45,27 @@ PatientStatus snapshot(List<Map<String, dynamic>> bags, {bool online = true}) =>
 void main() {
   setUpAll(() => initializeDateFormatting('ko_KR'));
 
+  test('구버전 서버에서도 호출과 소진 알림에 방문을 약속하지 않는다', () {
+    final s = PatientStatus.fromJson({
+      'patient': {'id': 1},
+      'friendlyText': '간호사가 곧 방문합니다',
+      'color': 'ORANGE',
+      'deviceOnline': true,
+      'infusions': [bag(1, color: 'ORANGE', pct: 20)],
+    });
+    expect(s.caution, contains('얼마 남지'));
+    for (final type in ['NURSE_CALL', 'EMPTY', 'OCCLUSION', 'FREE_FLOW']) {
+      final notice = Notice.fromJson({
+        'id': 1,
+        'type': type,
+        'createdAt': now.toIso8601String(),
+        'message': '간호사가 곧 옵니다',
+        'status': 'OPEN',
+      });
+      expect(notice.message, isNot(contains('곧')));
+    }
+  });
+
   test('대표 수액은 응급과 주의를 먼저 표시하고 그 다음 유효한 종료 예상을 비교한다', () {
     final ordered = [bag(1, minutes: 23, pct: 40), bag(2, minutes: 11, pct: 60)];
     expect(snapshot(ordered).main?.channel, 2);
@@ -98,7 +119,7 @@ void main() {
             body: StatusCard(
               inf: Infusion.fromJson(bag(1, pct: pct, color: pct == 0 ? 'RED' : 'GRAY')),
               online: true,
-              primary: false,
+
               now: now,
             ),
           ),

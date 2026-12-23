@@ -36,7 +36,12 @@ jobs:
           flutter build appbundle --release --no-pub
           flutter build apk --release --no-pub
           jarsigner -verify build/app/outputs/bundle/release/app-release.aab
-          unzip -tq build/app/outputs/flutter-apk/app-release.apk
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose "$apk"
+          "$sdk/zipalign" -c -P 16 4 "$apk"
+          "$sdk/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|native-code:)'
+          sha256sum build/app/outputs/bundle/release/app-release.aab "$apk"
       - uses: actions/upload-artifact@v4
         with:
           name: medipole-test-only-${{ github.run_number }}

@@ -35,15 +35,9 @@ String _amount(double value) => NumberFormat('#,##0.#', 'ko_KR').format(value);
 
 class StatusCard extends StatelessWidget {
   final Infusion inf;
-  final bool online, primary;
+  final bool online;
   final DateTime now;
-  const StatusCard({
-    super.key,
-    required this.inf,
-    required this.online,
-    required this.now,
-    required this.primary,
-  });
+  const StatusCard({super.key, required this.inf, required this.online, required this.now});
 
   @override
   Widget build(BuildContext context) {
@@ -56,6 +50,12 @@ class StatusCard extends StatelessWidget {
         : AppColors.offline;
     final pct = valid ? inf.remainingPct! : null;
     final phase = friendlyPhase(inf, online);
+    final tint = switch (color) {
+      AppColors.normal => AppColors.normalSoft,
+      AppColors.critical => AppColors.criticalSoft,
+      AppColors.warning => AppColors.warningSoft,
+      _ => AppColors.bg,
+    };
     final label = inf.drugName.isEmpty ? '수액' : inf.drugName;
     final large = MediaQuery.textScalerOf(context).scale(16) > 21;
     return Card(
@@ -64,58 +64,69 @@ class StatusCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  'CH ${inf.channel}',
-                  semanticsLabel: '${inf.channel}번 채널',
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
-                ),
-                if (primary) const Text('대표 수액', style: TextStyle(color: AppColors.sub)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Icon(
-                  inf.urgent
-                      ? Icons.error_rounded
-                      : inf.status == 'PAUSED'
-                      ? Icons.pause_circle_filled
-                      : Icons.circle,
-                  color: color,
-                  size: inf.urgent || inf.status == 'PAUSED' ? 20 : 12,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(phase, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ),
-              ],
-            ),
-            if (pct != null) ...[
-              const SizedBox(height: 20),
-              Wrap(
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
+                spacing: 8,
                 runSpacing: 8,
                 children: [
                   Text(
-                    '${_amount(inf.remainingMl!)} mL',
-                    semanticsLabel: '남은 양 ${_amount(inf.remainingMl!)} 밀리리터',
-                    style: const TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                    '${inf.channel}번 채널',
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primary),
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(24)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            inf.urgent
+                                ? Icons.error_rounded
+                                : inf.status == 'PAUSED'
+                                ? Icons.pause_circle_filled
+                                : Icons.circle,
+                            color: color,
+                            size: inf.urgent || inf.status == 'PAUSED' ? 16 : 8,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(phase, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                  Text('잔량 ${_amount(pct)}%', style: const TextStyle(fontWeight: FontWeight.w600)),
                 ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            if (pct != null) ...[
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Text(
+                      '${_amount(inf.remainingMl!)} mL',
+                      semanticsLabel: '남은 양 ${_amount(inf.remainingMl!)} 밀리리터',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    Text('잔량 ${_amount(pct)}%', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               ExcludeSemantics(

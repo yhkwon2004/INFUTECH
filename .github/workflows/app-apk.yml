@@ -21,6 +21,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
+    env:
+      OPERATOR_NAME: ${{ vars.OPERATOR_NAME }}
+      PRIVACY_URL: ${{ vars.PRIVACY_URL }}
+      SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -42,10 +46,6 @@ jobs:
       - run: flutter test --no-pub
       - name: Google Play용 서명 번들
         if: env.SIGNED == '1'
-        env:
-          OPERATOR_NAME: ${{ vars.OPERATOR_NAME }}
-          PRIVACY_URL: ${{ vars.PRIVACY_URL }}
-          SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
         run: |
           flutter build appbundle --release --no-pub \
             --dart-define="OPERATOR_NAME=$OPERATOR_NAME" \
@@ -58,8 +58,11 @@ jobs:
           name: medipole-aab-${{ github.run_number }}
           path: app/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-      - run: flutter build apk --release --split-per-abi
-      - run: flutter build apk --release
+      - name: 설치용 APK 빌드
+        run: |
+          args=(--release --no-pub "--dart-define=OPERATOR_NAME=$OPERATOR_NAME" "--dart-define=PRIVACY_URL=$PRIVACY_URL" "--dart-define=SUPPORT_EMAIL=$SUPPORT_EMAIL")
+          flutter build apk "${args[@]}" --split-per-abi
+          flutter build apk "${args[@]}"
       - uses: actions/upload-artifact@v4
         with:
           name: medipole-apk-${{ github.run_number }}

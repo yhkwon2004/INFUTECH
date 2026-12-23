@@ -103,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 8),
                               const Text(
-                                '입원 시 등록한 번호와 병동에서 받은 PIN을 입력해 주세요.',
+                                '등록한 휴대폰 번호와 PIN을 입력해 주세요.',
                                 style: TextStyle(color: AppColors.sub, height: 1.5),
                               ),
                               if (appState.callInterrupted) ...[

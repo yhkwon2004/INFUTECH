@@ -6,6 +6,7 @@ abstract final class AppColors {
   static const soft = Color(0xFFEEF3FE);
   static const navy = Color(0xFF0F1B33);
   static const normal = Color(0xFF16A34A);
+  static const normalSoft = Color(0xFFEDF7F0);
   static const warning = Color(0xFFD97706);
   static const warningSoft = Color(0xFFFDF5E7);
   static const critical = Color(0xFFDC2626);

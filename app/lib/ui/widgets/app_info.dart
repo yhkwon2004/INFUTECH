@@ -13,13 +13,16 @@ class Brand extends StatelessWidget {
       Image.asset('assets/mark.png', height: 32, excludeFromSemantics: true),
       const SizedBox(width: 8),
       const Flexible(
-        child: Text(
-          'MEDIPOLE',
-          style: TextStyle(
-            color: AppColors.primary,
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'MEDIPOLE',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+            ),
           ),
         ),
       ),

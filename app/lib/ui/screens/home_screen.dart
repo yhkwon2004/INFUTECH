@@ -89,10 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           if (s.color == 'RED')
                             const _Message('수액 상태를 간호사에게 확인해 주세요.', urgent: true)
                           else if (s.color == 'ORANGE')
-                            _Message(
-                              s.friendlyText.isEmpty ? '수액 상태를 확인해 주세요.' : s.friendlyText,
-                              warning: true,
-                            ),
+                            _Message(s.caution, warning: true),
                           if (active.isNotEmpty && !s.deviceOnline)
                             const _Message('폴대와 연결이 끊겼어요. 잔량과 예상 시간은 다시 연결되면 표시돼요.', warning: true),
                           if (active.isEmpty)
@@ -111,7 +108,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                   inf: i,
                                   online: s.deviceOnline,
                                   now: s.serverTime ?? DateTime.now(),
-                                  primary: active.length > 1 && main == i,
                                 ),
                               ),
                           if (s.nurseName.isNotEmpty)

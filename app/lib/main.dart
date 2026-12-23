@@ -38,6 +38,18 @@ class MediPoleApp extends StatelessWidget {
         outlineVariant: AppColors.line,
       ),
       scaffoldBackgroundColor: AppColors.bg,
+      dialogTheme: DialogThemeData(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        titleTextStyle: const TextStyle(
+          fontFamily: 'Pretendard',
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
+          color: AppColors.text,
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(backgroundColor: Colors.white),
+      visualDensity: VisualDensity.standard,
       useMaterial3: true,
       fontFamily: 'Pretendard',
       fontFamilyFallback: const ['Noto Sans KR', 'Apple SD Gothic Neo', 'sans-serif'],

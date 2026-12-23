@@ -60,7 +60,7 @@ class Infusion {
 
 class PatientStatus {
   final int patientId;
-  final String name, bedLabel, nurseName, color, friendlyText;
+  final String name, bedLabel, nurseName, color;
   final bool deviceOnline;
   final DateTime? serverTime;
   final List<Infusion> infusions;
@@ -71,12 +71,19 @@ class PatientStatus {
       bedLabel = j['patient']['bedLabel'] ?? '',
       nurseName = j['patient']['nurseName'] ?? '',
       color = j['color'] ?? 'GRAY',
-      friendlyText = j['friendlyText'] ?? '',
       deviceOnline = j['deviceOnline'] ?? false,
       serverTime = DateTime.tryParse(j['serverTime'] ?? ''),
       infusions = ((j['infusions'] as List?) ?? []).map((e) => Infusion.fromJson(e)).toList();
 
   List<Infusion> get active => infusions.where((i) => i.active).toList();
+
+  // 이전 서버의 안내에는 실제 확인되지 않은 방문 약속이 포함될 수 있다.
+  String get caution {
+    final warnings = active.where((i) => i.color == 'ORANGE' && i.measured);
+    if (!deviceOnline || warnings.isEmpty) return '수액 상태를 간호사에게 확인해 주세요.';
+    if (warnings.any((i) => i.remainingPct! >= 30)) return '수액 속도를 간호사에게 확인해 주세요.';
+    return '수액이 얼마 남지 않았어요. 간호사에게 알려 주세요.';
+  }
 
   /// 경보를 먼저, 같은 상태에서는 종료 예상이 빠른 순으로 표시한다.
   /// 같은 값이거나 예상이 없으면 잔량과 채널 번호로 순서를 고정한다.
@@ -110,7 +117,12 @@ class Notice {
   Notice.fromJson(Map<String, dynamic> j)
     : id = j['id'],
       type = j['type'],
-      message = j['message'],
+      message = switch (j['type']) {
+        'FREE_FLOW' || 'OCCLUSION' => '수액 흐름에 이상이 감지됐어요',
+        'EMPTY' => '수액 소진 알림이 발생했어요',
+        'NURSE_CALL' => '간호사를 호출했어요',
+        _ => j['message'] as String,
+      },
       status = j['status'],
       createdAt = DateTime.parse(j['createdAt']);
 
