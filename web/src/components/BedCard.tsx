@@ -1,5 +1,5 @@
 import { BatteryLow, Bell, Plus, WifiOff } from 'lucide-react'
-import { COLOR, eta, LABEL, PHASE, STATUS } from '../fmt'
+import { COLOR, eta, hasReading, infusionState, LABEL } from '../fmt'
 import type { BedView } from '../types'
 
 export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen(): void; onAdmit(): void }) {
@@ -14,6 +14,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
     )
   }
   const c = COLOR[bed.color]
+  const badge = bed.color === 'GRAY' ? bed.statusText : c.label
   const urgent = bed.color === 'RED'
   const call = bed.openAlerts.some((a) => a.type === 'NURSE_CALL')
   const lowBat = (bed.pole?.batteryPct ?? 100) < 20 && !bed.pole?.usbPower
@@ -30,30 +31,32 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
           {call && <span className="flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn"><Bell size={12} />호출</span>}
           {lowBat && <BatteryLow size={16} className="text-danger" />}
           {bed.pole && !bed.pole.online && <WifiOff size={16} className="text-off" />}
-          <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.bg} ${c.text}`}><i className={`h-1.5 w-1.5 rounded-full ${c.dot}`} />{c.label}</span>
+          <span className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${c.bg} ${c.text}`}><i className={`h-1.5 w-1.5 rounded-full ${c.dot}`} />{badge}</span>
         </div>
       </div>
-      {bed.statusText !== c.label && <div className="mt-1 text-xs text-sub">{bed.statusText}</div>}
+      {bed.statusText !== badge && <div className="mt-1 text-xs text-sub">{bed.statusText}</div>}
       <div className="mt-4 flex-1 space-y-3">
         {active.length === 0 && <div className="text-sm text-sub">진행 중인 투여 없음</div>}
         {active.map((i) => {
           const ic = COLOR[i.color]
-          const pct = Math.max(0, Math.min(100, i.remainingPct))
+          const measured = hasReading(i)
           return (
             <div key={i.id}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="truncate text-ink"><span className="text-sub">CH{i.channel}</span> {i.drugName}</span>
-                <span className="tabular shrink-0 font-semibold text-ink">{Math.round(pct)}%</span>
+                <span className="tabular shrink-0 font-semibold text-ink">{measured ? `${Math.round(i.remainingPct)}%` : '—'}</span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-line/70">
-                <div className={`h-full rounded-full ${ic.bar} transition-all duration-700`} style={{ width: `${pct}%` }} />
-              </div>
+              {measured && (
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-line/70">
+                  <div className={`h-full rounded-full ${ic.bar} transition-all duration-700`} style={{ width: `${i.remainingPct}%` }} />
+                </div>
+              )}
               <div className="tabular mt-1 flex justify-between text-xs text-sub">
                 <span>
-                  {i.status !== 'RUNNING' ? STATUS[i.status] : i.phase !== 'MONITOR' ? PHASE[i.phase ?? ''] ?? '대기'
+                  {!measured ? infusionState(i)
                     : `${i.flowMlh?.toFixed(0) ?? '—'} mL/h${i.label && i.label !== 'NORMAL' ? ` · ${LABEL[i.label]}` : ''}`}
                 </span>
-                <span>{i.remainingMl != null ? `${Math.round(i.remainingMl)} mL · ` : ''}{eta(i.etaAt)}</span>
+                {measured && <span>{Math.round(i.remainingMl)} mL · {eta(i)}</span>}
               </div>
             </div>
           )

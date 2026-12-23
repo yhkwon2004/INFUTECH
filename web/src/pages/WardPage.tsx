@@ -58,7 +58,7 @@ export default function WardPage() {
         <Kpi label="정상 상태" value={c.normal} sub="잔량 30% 이상" icon={<Activity size={20} />} tone="text-ok" />
         <Kpi label="주의 필요" value={c.warning} sub="교체 준비 · 호출" icon={<TriangleAlert size={20} />} tone="text-warn" />
         <Kpi label="응급 상태" value={c.emergency} sub="즉시 대응" icon={<Siren size={20} />} tone="text-danger" />
-        <Kpi label="병상 이용률" value={`${c.occupancyPct}%`} sub={`${c.empty}개 공석 · 오프라인 ${c.offline}`} icon={<BedDouble size={20} />} tone="text-ink" />
+        <Kpi label="병상 이용률" value={`${c.occupancyPct}%`} sub={`${c.empty}개 공석 · 확인 중/오프라인 ${c.offline}`} icon={<BedDouble size={20} />} tone="text-ink" />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_400px]">
@@ -79,7 +79,7 @@ export default function WardPage() {
             ))}
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-5 py-3 text-xs text-sub">
-            {[['bg-ok', '잔량 30% 이상'], ['bg-warn', '10~30%'], ['bg-danger', '10% 미만 · AI 이상'], ['bg-off', '오프라인']].map(([c, t]) => (
+            {[['bg-ok', '잔량 30% 이상'], ['bg-warn', '10~30%'], ['bg-danger', '10% 미만 · AI 이상'], ['bg-off', '확인 중 · 오프라인']].map(([c, t]) => (
               <span key={t} className="flex items-center gap-1.5"><i className={`h-2 w-2 rounded-full ${c}`} />{t}</span>
             ))}
           </div>

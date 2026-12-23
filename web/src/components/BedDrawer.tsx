@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { ChartRegion, InfusionCharts } from './ChartRegion'
 import { Battery, BatteryCharging, Brain, ClipboardCheck, Pause, Play, Plus, Square, Gauge, CheckCircle2, X } from 'lucide-react'
 import { api, post } from '../api'
 import { useWard } from '../store'
-import { age, clock, COLOR, eta, LABEL, PHASE, RECORD, STATUS } from '../fmt'
+import { age, clock, COLOR, eta, hasReading, infusionState, LABEL, RECORD, STATUS } from '../fmt'
 import { Btn, Field, input, Modal } from './ui'
 import AlertItem from './AlertItem'
 import PrescribeModal from './PrescribeModal'
@@ -43,59 +43,40 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
     try { await post(`/infusions/${inf.id}/${path}`, body); onChanged(); load() } catch (e) { setErr((e as Error).message) }
   }
   const c = COLOR[inf.color]
-  const data = series.map((s) => ({ t: clock(s.ts), rem: s.remainingMl, flow: s.flowMlh, ai: Math.max(s.pFreeFlow ?? 0, s.pOcclusion ?? 0) * 100 }))
+  const measured = hasReading(inf)
   const active = ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(inf.status)
 
   return (
     <div className={`rounded-xl border bg-white p-5 ${inf.color === 'RED' ? 'border-danger' : 'border-line'}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-sub">CH{inf.channel} · {STATUS[inf.status]}{inf.phase && ` · ${PHASE[inf.phase] ?? inf.phase}`}</div>
+          <div className="text-xs font-semibold text-sub">CH{inf.channel} · {inf.status === 'RUNNING' && `${STATUS[inf.status]} · `}{infusionState(inf)}</div>
           <div className="mt-0.5 text-base font-semibold text-ink">{inf.drugName}</div>
           <div className="text-sm text-sub">{inf.volumeMl} mL · {inf.rxRateMlh ? `처방 ${inf.rxRateMlh} mL/h` : '처방 유속 없음(자가측정)'} · {inf.dripSet} gtt/mL</div>
         </div>
         <div className="text-right">
-          <div className={`tabular text-[28px] font-bold leading-none ${c.text}`}>{Math.round(inf.remainingPct)}%</div>
-          <div className="tabular text-sm text-sub">{inf.remainingMl != null ? `${Math.round(inf.remainingMl)} mL` : '—'} · {eta(inf.etaAt)}</div>
+          <div className={`tabular text-[28px] font-bold leading-none ${c.text}`}>{measured ? `${Math.round(inf.remainingPct)}%` : '—'}</div>
+          <div className="tabular text-sm text-sub">{measured ? `${Math.round(inf.remainingMl)} mL · ${eta(inf)}` : '잔량 미측정'}</div>
         </div>
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg bg-canvas p-3">
           <div className="text-xs text-sub">현재 유속</div>
-          <div className="tabular text-base font-semibold text-ink">{inf.flowMlh != null ? `${inf.flowMlh.toFixed(0)} mL/h` : '—'}</div>
-          {inf.rxRateMlh && inf.flowMlh != null && (
+          <div className="tabular text-base font-semibold text-ink">{measured && inf.flowMlh != null ? `${inf.flowMlh.toFixed(0)} mL/h` : '—'}</div>
+          {measured && inf.rxRateMlh && inf.flowMlh != null && (
             <div className="text-xs text-sub">처방 대비 {((inf.flowMlh / inf.rxRateMlh - 1) * 100).toFixed(0)}%</div>
           )}
         </div>
         <div className="rounded-lg bg-canvas p-3 sm:col-span-2">
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-sub"><Brain size={14} />엣지 CNN 판정: <b className="text-ink">{inf.label ? LABEL[inf.label] : '—'}</b> · {inf.fsm ?? ''}</div>
-          <Probs p={inf.probs} />
+          <div className="mb-1 flex items-center gap-1.5 text-xs text-sub"><Brain size={14} />엣지 CNN 판정: <b className="text-ink">{measured && inf.label ? LABEL[inf.label] : '—'}</b>{measured && inf.fsm && ` · ${inf.fsm}`}</div>
+          <Probs p={measured ? inf.probs : undefined} />
         </div>
       </div>
 
-      {data.length > 1 && (
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
-          <div className="h-40">
-            <div className="text-xs font-medium text-sub">잔량 (mL)</div>
-            <ResponsiveContainer>
-              <AreaChart data={data}><CartesianGrid vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="t" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} minTickGap={30} /><YAxis tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} width={36} />
-                <Tooltip /><Area type="monotone" dataKey="rem" name="잔량" stroke="#2563eb" strokeWidth={2} fill="#eef3fe" isAnimationActive={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="h-40">
-            <div className="text-xs font-medium text-sub">유속 (mL/h) · 이상 확률 (%)</div>
-            <ResponsiveContainer>
-              <LineChart data={data}><CartesianGrid vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="t" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} minTickGap={30} /><YAxis tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} width={36} />
-                <Tooltip />
-                <Line dataKey="flow" name="유속" stroke="#2563eb" strokeWidth={2} dot={false} isAnimationActive={false} />
-                <Line dataKey="ai" name="이상 확률%" stroke="#dc2626" dot={false} strokeWidth={1} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+      {series.length > 1 && (
+        <div className="mt-4 min-h-[332px] md:min-h-40">
+          <ChartRegion><InfusionCharts series={series} /></ChartRegion>
         </div>
       )}
 

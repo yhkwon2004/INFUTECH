@@ -90,9 +90,12 @@ let muteUntil = 0
 // ── 뷰 변환 (서버 WardService 와 같은 규칙) ─────────────────────────────
 const pct = (i: Inf) => (100 * i.remainingMl) / i.volumeMl
 function infColor(i: Inf): Color {
-  if (i.fsm === 'ALARM' || i.remainingMl <= 10) return 'RED'
+  if (i.fsm === 'ALARM' || alerts.some((a) => a.infusionId === i.id && a.severity === 'EMERGENCY' && a.status === 'OPEN')) return 'RED'
+  if (i.status !== 'RUNNING') return 'GRAY'
+  if (i.remainingMl <= 10) return 'RED'
   const p = pct(i)
-  return p >= 30 ? 'GREEN' : p >= 10 ? 'ORANGE' : 'RED'
+  if (p < 30) return p < 10 ? 'RED' : 'ORANGE'
+  return i.fsm === 'MONITOR' && i.label === 'NORMAL' && i.flow > 0 ? 'GREEN' : 'GRAY'
 }
 const active = (i: Inf) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status)
 const mask = (n: string) => (n.length <= 2 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n[n.length - 1])
@@ -105,11 +108,12 @@ function patientView(p: Patient): PatientView {
     nurseName: n?.name, bedLabel: bedOf(p.bedId)?.label, admittedAt: iso(p.admittedAt) }
 }
 function infView(i: Inf): InfusionView {
-  const running = i.status === 'RUNNING' && i.flow > 1
+  const running = i.status === 'RUNNING'
   return { id: i.id, channel: i.channel, drugName: i.drugName, volumeMl: i.volumeMl, rxRateMlh: i.rxRateMlh, dripSet: i.dripSet, status: i.status,
-    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: Math.round(i.remainingMl * 10) / 10, remainingPct: pct(i),
-    flowMlh: i.status === 'RUNNING' ? Math.round(i.flow) : undefined,
-    etaAt: running ? iso(now() + (i.remainingMl / (i.flow * SPEED)) * 3600e3) : undefined,
+    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: running ? Math.round(i.remainingMl * 10) / 10 : undefined, remainingPct: running ? pct(i) : -1,
+    flowMlh: running ? Math.round(i.flow) : undefined,
+    etaAt: running && i.flow > 1 && i.remainingMl > 10 && i.fsm === 'MONITOR' && i.label === 'NORMAL'
+      ? iso(now() + (i.remainingMl / (i.flow * SPEED)) * 3600e3) : undefined,
     phase: 'MONITOR', fsm: i.fsm, label: i.label, probs: i.probs, color: infColor(i), updatedAt: iso() }
 }
 function alertView(a: Alert): AlertView { return { ...a } }
@@ -118,24 +122,26 @@ function bedView(b: Bed): BedView {
   const pole = poles.find((x) => x.bedId === b.id)
   const list = p ? infs.filter((i) => i.patientId === p.id && i.status !== 'COMPLETED' && i.status !== 'STOPPED') : []
   const open = p ? alerts.filter((a) => a.patientId === p.id && a.status === 'OPEN') : []
-  let color: Color = !p ? 'EMPTY' : 'GREEN'
+  let color: Color = !p ? 'EMPTY' : list.length ? 'GREEN' : 'GRAY'
   const rank: Record<Color, number> = { EMPTY: -1, GREEN: 0, GRAY: 1, ORANGE: 2, RED: 3 }
-  for (const i of list.filter(active)) if (rank[infColor(i)] > rank[color]) color = infColor(i)
+  const infusions = list.map(infView)
+  for (const i of infusions) if (rank[i.color] > rank[color]) color = i.color
   if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
   else if (p && open.some((a) => a.type === 'NURSE_CALL') && rank[color] < 2) color = 'ORANGE'
   let statusText = '정상'
   if (!p) statusText = '빈 침상'
   else if (list.some((i) => i.anomaly === 'FREE_FLOW' && i.fsm === 'ALARM')) statusText = '급속 의심'
   else if (list.some((i) => i.anomaly === 'OCCLUSION' && i.fsm === 'ALARM')) statusText = '폐색 의심'
-  else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
-  else if (list.some((i) => i.remainingMl <= 10)) statusText = '소진 — 교체 필요'
+  else if (list.some((i) => i.status === 'RUNNING' && i.remainingMl <= 10) || open.some((a) => a.type === 'EMPTY')) statusText = '소진 — 교체 필요'
   else if (color === 'RED') statusText = '곧 교체 (10% 미만)'
+  else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
   else if (color === 'ORANGE') statusText = '교체 준비'
   else if (list.length === 0) statusText = '투여 없음'
+  else if (color === 'GRAY') statusText = '확인 중'
   return {
     bedId: b.id, label: b.label, room: b.room, position: b.position, patient: p ? patientView(p) : undefined,
     pole: pole ? { id: pole.id, online: true, lastSeenAt: iso(), batteryPct: Math.round(pole.battery), charging: pole.usb && pole.battery < 99, usbPower: pole.usb, rssi: pole.rssi, fw: 'demo-1.0' } : undefined,
-    infusions: list.map(infView), color, statusText, openAlerts: open.map(alertView),
+    infusions, color, statusText, openAlerts: open.map(alertView),
   }
 }
 function overview(): Overview {
@@ -283,11 +289,10 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     const ps = patients.filter((x) => x.nurseId === n.id && x.bedId)
     let urgent = 0, within30 = 0, normal = 0; const upcoming: string[] = []
     for (const pt of ps) {
-      const li = infs.filter((i) => i.patientId === pt.id && i.status === 'RUNNING')
-      const u = li.some((i) => infColor(i) === 'RED')
-      const s = li.filter((i) => i.flow > 1 && i.remainingMl / (i.flow * SPEED) < 0.5)
-      s.forEach((i) => upcoming.push(`${bedOf(pt.bedId)?.label} ${mask(pt.name)} · ${i.drugName}`))
-      if (u) urgent++; else if (s.length) within30++; else normal++
+      const bed = bedView(bedOf(pt.bedId)!)
+      const due = bed.infusions.filter((i) => i.etaAt && Date.parse(i.etaAt) < now() + 30 * 60000)
+      due.forEach((i) => upcoming.push(`${bed.label} ${mask(pt.name)} · ${i.drugName}`))
+      if (bed.color === 'RED') urgent++; else if (due.length) within30++; else if (bed.color === 'GREEN') normal++
     }
     return { nurseId: n.id, name: n.name, role: n.role, patients: ps.length, urgent, within30, normal,
       openAlerts: alerts.filter((a) => a.status === 'OPEN' && a.assignedNurseId === n.id).length, upcoming }
