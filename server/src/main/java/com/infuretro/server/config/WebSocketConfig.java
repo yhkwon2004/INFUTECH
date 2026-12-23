@@ -1,6 +1,10 @@
 package com.infuretro.server.config;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -26,6 +30,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtService jwt;
     private final AppProperties props;
+    private final Map<String, TopicAccess> sessions = new ConcurrentHashMap<>();
 
     private final org.springframework.scheduling.TaskScheduler heartbeat;
 
@@ -55,28 +60,45 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             @Override
             public Message<?> preSend(Message<?> message, MessageChannel channel) {
                 StompHeaderAccessor acc = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-                if (acc == null) return message;
-                if (StompCommand.CONNECT.equals(acc.getCommand())) {
+                if (acc == null || acc.getMessageType() == SimpMessageType.HEARTBEAT) return message;
+                String id = acc.getSessionId();
+                if (id == null) throw new IllegalArgumentException("세션 없음");
+                StompCommand cmd = acc.getCommand();
+                if (cmd == StompCommand.CONNECT || cmd == StompCommand.STOMP) {
                     String h = acc.getFirstNativeHeader("Authorization");
                     if (h == null || !h.startsWith("Bearer ")) throw new IllegalArgumentException("인증 토큰이 필요합니다");
                     Jwt t = jwt.decoder().decode(h.substring(7));
-                    var auth = new UsernamePasswordAuthenticationToken(t, null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + t.getClaimAsString("role"))));
-                    acc.setUser(auth);
-                } else if (StompCommand.SUBSCRIBE.equals(acc.getCommand())) {
-                    if (!(acc.getUser() instanceof UsernamePasswordAuthenticationToken a) || !(a.getPrincipal() instanceof Jwt t))
-                        throw new IllegalArgumentException("인증되지 않은 구독");
-                    String dest = acc.getDestination() == null ? "" : acc.getDestination();
-                    String role = t.getClaimAsString("role");
-                    if ("PATIENT".equals(role)) {
-                        String own = "/topic/patient/" + t.getSubject().split(":")[1];
-                        if (!dest.equals(own)) throw new IllegalArgumentException("구독 권한 없음: " + dest);
-                    } else if (dest.startsWith("/topic/ward/") || dest.startsWith("/topic/alerts/")) {
-                        String ward = dest.substring(dest.lastIndexOf('/') + 1);
-                        if (!ward.equals(t.getClaimAsString("ward"))) throw new IllegalArgumentException("다른 병동 구독 불가");
-                    }
+                    if (sessions.putIfAbsent(id, TopicAccess.forToken(t)) != null)
+                        throw new IllegalArgumentException("중복 연결");
+                    acc.removeNativeHeader("Authorization");
+                    acc.setUser(new UsernamePasswordAuthenticationToken(t.getSubject(), null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + t.getClaimAsString("role")))));
+                } else if (cmd == StompCommand.DISCONNECT) {
+                    sessions.remove(id);
+                } else if (cmd == StompCommand.SUBSCRIBE) {
+                    TopicAccess access = sessions.get(id);
+                    if (access == null || !access.allows(acc.getDestination()))
+                        throw new IllegalArgumentException("구독 권한 없음");
+                } else if (cmd != StompCommand.UNSUBSCRIBE) {
+                    // 환자 호출과 간호사 확인은 REST에서만 변경한다. 클라이언트의 직접 방송을 거절한다.
+                    throw new IllegalArgumentException("지원하지 않는 메시지");
                 }
                 return message;
+            }
+        });
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration reg) {
+        reg.interceptors(new ChannelInterceptor() {
+            @Override
+            public Message<?> preSend(Message<?> message, MessageChannel channel) {
+                var headers = message.getHeaders();
+                if (SimpMessageHeaderAccessor.getMessageType(headers) != SimpMessageType.MESSAGE) return message;
+                String id = SimpMessageHeaderAccessor.getSessionId(headers);
+                TopicAccess access = id == null ? null : sessions.get(id);
+                // 연결 중에도 토큰이 만료되면 전달을 중단한다.
+                return access != null && access.allows(SimpMessageHeaderAccessor.getDestination(headers)) ? message : null;
             }
         });
     }

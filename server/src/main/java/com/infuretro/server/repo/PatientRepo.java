@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 public interface PatientRepo extends JpaRepository<Patient, Long> {
+    boolean existsByIdAndDischargedAtIsNull(long id);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Patient p where p.id = ?1")
     Optional<Patient> findForNurseCall(long id);

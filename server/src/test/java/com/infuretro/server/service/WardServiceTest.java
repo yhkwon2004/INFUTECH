@@ -52,15 +52,35 @@ class WardServiceTest {
         return i;
     }
 
-    private InfusionView reading() {
+    private HomeInfusion reading() {
         return ward.patientStatus(patient.id).infusions().getFirst();
+    }
+
+    @Test void mobileUsesMinimalFieldsAndWardOverviewMasksNames() {
+        patient.name = "김하늘";
+        patient.phone = "010-0000-0000";
+        patient.sex = "F";
+        patient.birthDate = java.time.LocalDate.of(1990, 1, 1);
+        patient.nurse = new Nurse(); patient.nurse.name = "이간호"; patient.nurse.id = 3L;
+        first.pNormal = 1f; first.pOcclusion = first.pFreeFlow = 0f;
+        var mapper = new ObjectMapper().findAndRegisterModules();
+        var mobile = mapper.valueToTree(ward.patientStatus(patient.id));
+        assertEquals("김하늘", mobile.at("/patient/name").asText());
+        assertEquals("이간호", mobile.at("/patient/nurseName").asText());
+        for (String field : List.of("phone", "sex", "birthDate", "nurseId", "admittedAt", "note", "pinHash"))
+            assertFalse(mobile.path("patient").has(field));
+        assertFalse(mobile.at("/infusions/0").has("probs"));
+        var bed = mapper.valueToTree(ward.bedView(patient.bed, patient, pole, List.of(first), List.of()));
+        assertEquals("김*늘", bed.at("/patient/name").asText());
+        assertFalse(bed.path("patient").has("phone"));
+        assertTrue(bed.at("/infusions/0/probs").isArray());
     }
 
     @ParameterizedTest
     @CsvSource({"0, RED", "9.9, RED", "10, ORANGE", "29.9, ORANGE", "30, GREEN", "90, GREEN"})
     void preservesVolumeBoundaries(double remaining, Color expected) {
         first.remainingMl = BigDecimal.valueOf(remaining);
-        InfusionView v = reading();
+        HomeInfusion v = reading();
         assertEquals(expected, v.color());
         assertEquals(remaining, v.remainingPct(), 0.001);
         assertEquals(remaining == 0 ? null : first.etaAt, v.etaAt());
@@ -70,7 +90,7 @@ class WardServiceTest {
     @CsvSource({"PRESCRIBED, MONITOR", "PAUSED, MONITOR", "RUNNING, IDLE", "RUNNING, SETTLING", "RUNNING, CALIB"})
     void hidesUnavailableMeasurements(Infusion.Status status, String phase) {
         first.status = status; first.phase = phase;
-        InfusionView v = reading();
+        HomeInfusion v = reading();
         assertEquals(GRAY, v.color());
         assertEquals(-1, v.remainingPct());
         assertNull(v.remainingMl()); assertNull(v.flowMlh()); assertNull(v.etaAt());

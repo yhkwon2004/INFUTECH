@@ -73,8 +73,9 @@ class NurseCallTest {
     @Test void acknowledgementLocksCallAndPreservesFirstResponder() {
         Alert call = notice(100, Alert.Type.NURSE_CALL);
         when(alerts.findForUpdate(100L)).thenReturn(Optional.of(call));
-        service.ack(100L, 10L);
-        service.ack(100L, 11L);
+        call.wardId = "3A";
+        service.ack(100L, 10L, "3A");
+        service.ack(100L, 11L, "3A");
         assertEquals(Alert.Status.ACKED, call.status);
         assertEquals(10L, call.ackedBy);
         verify(alerts, times(2)).findForUpdate(100L);

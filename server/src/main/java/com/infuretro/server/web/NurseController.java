@@ -23,7 +23,7 @@ public class NurseController {
     @GetMapping
     public List<Views.NurseView> list(Authentication a) {
         return nurses.findByWardIdOrderByName(CurrentUser.of(a).wardId()).stream()
-                .map(n -> new Views.NurseView(n.id, n.employeeNo, n.name, n.role.name(), n.onDuty)).toList();
+                .map(n -> new Views.NurseView(n.id, n.name, n.role.name(), n.onDuty)).toList();
     }
 
     /** 간호사별 업무량: 담당 환자 · 긴급(잔량<10% 또는 응급) · 30분 내 교체 · 미확인 알림 · 다가오는 교체 */

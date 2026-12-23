@@ -1,6 +1,7 @@
 package com.infuretro.server.service;
 
 import com.infuretro.server.domain.Alert;
+import com.infuretro.server.domain.Bed;
 import com.infuretro.server.repo.PatientRepo;
 import com.infuretro.server.repo.PoleRepo;
 import com.infuretro.server.web.Views;
@@ -18,21 +19,20 @@ public class Broadcaster {
         this.ws = ws; this.views = views; this.patients = patients; this.poles = poles;
     }
 
+    /** 이동·퇴원·폴대 해제 후에도 이전 침상을 갱신해서 화면에 개인정보가 남지 않게 한다. */
+    public void bed(Bed bed) {
+        Views.BedView b = views.bedViewForBed(bed);
+        ws.convertAndSend("/topic/ward/" + bed.room.wardId, Map.of("type", "bed", "bed", b));
+        if (b.patient() != null) patient(b.patient().id());
+    }
+
     public void bedOfPole(String poleId) {
-        poles.findById(poleId).filter(p -> p.bed != null).ifPresent(pole -> {
-            Views.BedView b = views.bedViewForBed(pole.bed);
-            ws.convertAndSend("/topic/ward/" + pole.bed.room.wardId, Map.of("type", "bed", "bed", b));
-            if (b.patient() != null) patient(b.patient().id());
-        });
+        poles.findById(poleId).filter(p -> p.bed != null).ifPresent(p -> bed(p.bed));
     }
 
     public void bedOfPatient(Long patientId) {
         if (patientId == null) return;
-        patients.findById(patientId).filter(p -> p.bed != null).ifPresent(p -> {
-            Views.BedView b = views.bedViewForBed(p.bed);
-            ws.convertAndSend("/topic/ward/" + p.bed.room.wardId, Map.of("type", "bed", "bed", b));
-            patient(p.id);
-        });
+        patients.findById(patientId).filter(p -> p.dischargedAt == null && p.bed != null).ifPresent(p -> bed(p.bed));
     }
 
     public void alert(Alert a, String event) {

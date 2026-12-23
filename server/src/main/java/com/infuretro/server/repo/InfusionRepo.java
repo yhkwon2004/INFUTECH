@@ -20,5 +20,8 @@ public interface InfusionRepo extends JpaRepository<Infusion, Long> {
     @Query("select i from Infusion i where i.status = 'RUNNING'")
     List<Infusion> findRunning();
 
+    @Query("select count(i) from Infusion i, Pole p where p.id = i.poleId and p.wardId = ?1 and i.status = 'COMPLETED' and i.endedAt > ?2")
+    long countCompletedInWard(String wardId, java.time.Instant since);
+
     List<Infusion> findByPatientIdOrderByPrescribedAtDesc(Long patientId);
 }

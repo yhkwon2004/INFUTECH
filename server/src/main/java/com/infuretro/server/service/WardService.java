@@ -10,7 +10,9 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 병동 · 침상 · 투여 · 알림을 화면용 모양(Views)으로 조립한다. */
@@ -68,7 +70,7 @@ public class WardService {
         Pole pole = poles.findByBedId(b.id).orElse(null);
         List<Infusion> inf = p == null ? List.of() : infusions.findActiveByPatient(p.id);
         List<Alert> al = p == null ? List.of() : alerts.findByPatientIdOrderByCreatedAtDesc(p.id).stream()
-                .filter(a -> a.status == Alert.Status.OPEN).toList();
+                .filter(a -> b.room.wardId.equals(a.wardId) && a.status == Alert.Status.OPEN).toList();
         return bedView(b, p, pole, inf, al);
     }
 
@@ -144,7 +146,8 @@ public class WardService {
     }
 
     public PatientView patientView(Patient p) {
-        return new PatientView(p.id, p.name, p.maskedName(), p.birthDate, p.sex, p.phone,
+        String masked = p.maskedName();
+        return new PatientView(p.id, masked, masked, p.birthDate, p.sex,
                 p.nurse == null ? null : p.nurse.id, p.nurse == null ? null : p.nurse.name,
                 p.bed == null ? null : p.bed.label, p.admittedAt);
     }
@@ -156,6 +159,7 @@ public class WardService {
 
     public AlertView alertView(Alert a) {
         Patient p = a.patientId == null ? null : patients.findById(a.patientId).orElse(null);
+        if (p != null && p.bed != null && !Objects.equals(a.wardId, p.bed.room.wardId)) p = null;
         String assigned = a.assignedNurseId == null ? null : nurses.findById(a.assignedNurseId).map(n -> n.name).orElse(null);
         String acker = a.ackedBy == null ? null : nurses.findById(a.ackedBy).map(n -> n.name).orElse(null);
         return new AlertView(a.id, a.type.name(), a.severity.name(), a.status.name(), a.message, a.patientId,
@@ -165,7 +169,8 @@ public class WardService {
     }
 
     public PatientStatus patientStatus(long patientId) {
-        Patient p = patients.findById(patientId).orElseThrow();
+        Patient p = patients.findById(patientId).filter(x -> x.dischargedAt == null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         PoleView pole = patientPole(p);
         boolean online = pole != null && pole.online();
         List<Alert> al = alerts.findByPatientIdOrderByCreatedAtDesc(p.id).stream().filter(a -> a.status == Alert.Status.OPEN).toList();
@@ -184,6 +189,7 @@ public class WardService {
         else if (iv.stream().allMatch(i -> "PAUSED".equals(i.status()))) text = "투여가 일시 중지됐어요";
         else if (iv.stream().allMatch(i -> "PRESCRIBED".equals(i.status()))) text = "투여 준비 중이에요";
         else text = "수액 상태를 확인하고 있어요";
-        return new PatientStatus(patientView(p), iv, c, text, online, now);
+        var home = new HomePatient(p.id, p.name, p.bed == null ? null : p.bed.label, p.nurse == null ? null : p.nurse.name);
+        return new PatientStatus(home, iv.stream().map(HomeInfusion::of).toList(), c, text, online, now);
     }
 }

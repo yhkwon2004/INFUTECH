@@ -1,6 +1,7 @@
 package com.infuretro.server.service;
 
 import com.infuretro.server.config.AppProperties;
+import com.infuretro.server.config.WardScope;
 import com.infuretro.server.domain.*;
 import com.infuretro.server.mqtt.MqttGateway;
 import com.infuretro.server.repo.*;
@@ -104,8 +105,8 @@ public class AlertService {
         }
     }
 
-    public Alert ack(long id, long nurseId) {
-        Alert a = get(id);
+    public Alert ack(long id, long nurseId, String wardId) {
+        Alert a = get(id, wardId);
         if (a.status != Alert.Status.OPEN) return a;
         a.status = Alert.Status.ACKED; a.ackedBy = nurseId; a.ackedAt = Instant.now(); a.updatedAt = a.ackedAt;
         alerts.save(a);
@@ -119,17 +120,17 @@ public class AlertService {
         return a;
     }
 
-    public Alert assign(long id, long nurseId) {
-        Alert a = get(id);
-        nurses.findById(nurseId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "간호사 없음"));
+    public Alert assign(long id, long nurseId, String wardId) {
+        Alert a = get(id, wardId);
+        WardScope.nurse(wardId, nurses.findById(nurseId).orElseThrow());
         a.assignedNurseId = nurseId; a.updatedAt = Instant.now();
         alerts.save(a); bc.alert(a, "updated");
         push.toNurse(nurseId, "알림 위임", a.message);
         return a;
     }
 
-    public Alert snooze(long id, int minutes) {
-        Alert a = get(id);
+    public Alert snooze(long id, int minutes, String wardId) {
+        Alert a = get(id, wardId);
         a.snoozedUntil = Instant.now().plusSeconds(60L * minutes);
         if (a.nextNotifyAt != null) a.nextNotifyAt = a.snoozedUntil;
         a.updatedAt = Instant.now();
@@ -141,7 +142,7 @@ public class AlertService {
     public int muteAll(String wardId, int minutes) {
         int n = 0;
         for (Alert a : alerts.findOpenInWard(wardId))
-            if (a.severity != Alert.Severity.EMERGENCY) { snooze(a.id, minutes); n++; }
+            if (a.severity != Alert.Severity.EMERGENCY) { snooze(a.id, minutes, wardId); n++; }
         return n;
     }
 
@@ -161,8 +162,10 @@ public class AlertService {
         }
     }
 
-    private Alert get(long id) {
-        return alerts.findForUpdate(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "알림 없음"));
+    private Alert get(long id, String wardId) {
+        Alert alert = alerts.findForUpdate(id).orElseThrow();
+        WardScope.require(wardId, alert.wardId);
+        return alert;
     }
 
     private static String label(Alert.Severity s) {

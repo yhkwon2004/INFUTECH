@@ -11,7 +11,7 @@ public final class Views {
     /** 침상 색: GREEN ≥30 %, ORANGE 10–30 %, RED <10 % 또는 응급 알림, GRAY 오프라인/데이터 없음, EMPTY 빈 침상 */
     public enum Color { GREEN, ORANGE, RED, GRAY, EMPTY }
 
-    public record PatientView(long id, String name, String maskedName, LocalDate birthDate, String sex, String phone,
+    public record PatientView(long id, String name, String maskedName, LocalDate birthDate, String sex,
                               Long nurseId, String nurseName, String bedLabel, Instant admittedAt) {}
 
     public record PoleView(String id, boolean online, Instant lastSeenAt, Integer batteryPct, Boolean charging,
@@ -41,12 +41,23 @@ public final class Views {
 
     public record RecordView(long id, Instant ts, String kind, String detail, String nurseName) {}
 
-    public record NurseView(long id, String employeeNo, String name, String role, boolean onDuty) {}
+    public record NurseView(long id, String name, String role, boolean onDuty) {}
 
     public record Workload(long nurseId, String name, String role, int patients, int urgent, int within30, int normal,
                            int openAlerts, List<String> upcoming) {}
 
-    /** 환자 앱 홈 화면 */
-    public record PatientStatus(PatientView patient, List<InfusionView> infusions, Color color, String friendlyText,
+    /** 환자 전용 REST와 STOMP가 공유하는 허용 목록. 병동 응답에 필드가 추가되어도 노출하지 않는다. */
+    public record HomePatient(long id, String name, String bedLabel, String nurseName) {}
+
+    public record HomeInfusion(long id, int channel, String drugName, double volumeMl, Double rxRateMlh,
+                               String status, Double remainingMl, double remainingPct, Double flowMlh,
+                               Instant etaAt, String phase, String fsm, String label, Color color, Instant updatedAt) {
+        public static HomeInfusion of(InfusionView i) {
+            return new HomeInfusion(i.id, i.channel, i.drugName, i.volumeMl, i.rxRateMlh, i.status,
+                    i.remainingMl, i.remainingPct, i.flowMlh, i.etaAt, i.phase, i.fsm, i.label, i.color, i.updatedAt);
+        }
+    }
+
+    public record PatientStatus(HomePatient patient, List<HomeInfusion> infusions, Color color, String friendlyText,
                                 boolean deviceOnline, Instant serverTime) {}
 }

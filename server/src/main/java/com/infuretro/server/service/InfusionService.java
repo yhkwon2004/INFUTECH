@@ -1,5 +1,6 @@
 package com.infuretro.server.service;
 
+import com.infuretro.server.config.WardScope;
 import com.infuretro.server.domain.*;
 import com.infuretro.server.mqtt.MqttGateway;
 import com.infuretro.server.repo.*;
@@ -30,10 +31,11 @@ public class InfusionService {
     public record PrescribeReq(long patientId, Integer channel, String drugName, double volumeMl, Double rxRateMlh,
                                Integer dripSet, Double tareG, String prescribedBy) {}
 
-    public Infusion prescribe(PrescribeReq r, long nurseId) {
+    public Infusion prescribe(PrescribeReq r, long nurseId, String wardId) {
         Patient p = patients.findById(r.patientId()).orElseThrow(() -> notFound("환자"));
-        if (p.bed == null) throw bad("침상이 배정되지 않은 환자입니다");
+        WardScope.patient(wardId, p);
         Pole pole = poles.findByBedId(p.bed.id).orElseThrow(() -> bad("이 침상에 연결된 폴대가 없습니다"));
+        WardScope.pole(wardId, pole);
         int ch = r.channel() != null ? r.channel() : freeChannel(pole.id);
         if (ch < 1 || ch > 4) throw bad("채널은 1~4 입니다");
         if (infusions.findActive(pole.id, ch).isPresent()) throw bad("CH" + ch + " 은 이미 사용 중입니다");
@@ -67,8 +69,8 @@ public class InfusionService {
         mqtt.command(i.poleId, cmd);
     }
 
-    public Infusion transition(long id, String action, long nurseId) {
-        Infusion i = get(id);
+    public Infusion transition(long id, String action, long nurseId, String wardId) {
+        Infusion i = get(id, wardId);
         Instant now = Instant.now();
         switch (action) {
             case "start" -> { require(i, Infusion.Status.PRESCRIBED, Infusion.Status.PAUSED); i.status = Infusion.Status.RUNNING; if (i.startedAt == null) i.startedAt = now; }
@@ -93,8 +95,8 @@ public class InfusionService {
         return i;
     }
 
-    public Infusion changeRate(long id, double rxRateMlh, long nurseId) {
-        Infusion i = get(id);
+    public Infusion changeRate(long id, double rxRateMlh, long nurseId, String wardId) {
+        Infusion i = get(id, wardId);
         if (!i.status.active()) throw bad("종료된 투여입니다");
         if (rxRateMlh < 1 || rxRateMlh > 1500) throw bad("처방 유속을 확인하세요 (1~1500 mL/h)");
         String before = i.rxRateMlh == null ? "자가측정" : i.rxRateMlh.stripTrailingZeros().toPlainString() + " mL/h";
@@ -107,8 +109,8 @@ public class InfusionService {
         return i;
     }
 
-    public InfusionRecord note(long id, String kind, String text, long nurseId) {
-        Infusion i = get(id);
+    public InfusionRecord note(long id, String kind, String text, long nurseId, String wardId) {
+        Infusion i = get(id, wardId);
         String k = kind == null || kind.isBlank() ? "NOTE" : kind;
         if (!k.matches("NOTE|SITE_CHECK|FIVE_R|SIDE_EFFECT")) throw bad("기록 종류: NOTE, SITE_CHECK, FIVE_R, SIDE_EFFECT");
         return records.save(InfusionRecord.of(i.id, k, text, nurseId));
@@ -118,7 +120,11 @@ public class InfusionService {
         mqtt.command(poleId, Map.of("type", "tare", "ch", ch));
     }
 
-    private Infusion get(long id) { return infusions.findById(id).orElseThrow(() -> notFound("투여")); }
+    private Infusion get(long id, String wardId) {
+        Infusion i = WardScope.infusion(wardId, infusions.findById(id).orElseThrow());
+        if (i.poleId != null) WardScope.pole(wardId, poles.findById(i.poleId).orElseThrow());
+        return i;
+    }
 
     private static void require(Infusion i, Infusion.Status... ok) {
         for (Infusion.Status s : ok) if (i.status == s) return;

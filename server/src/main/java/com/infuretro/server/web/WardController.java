@@ -2,7 +2,6 @@ package com.infuretro.server.web;
 
 import com.infuretro.server.config.CurrentUser;
 import com.infuretro.server.domain.Alert;
-import com.infuretro.server.domain.Infusion;
 import com.infuretro.server.repo.AlertRepo;
 import com.infuretro.server.repo.InfusionRepo;
 import com.infuretro.server.repo.RecordRepo;
@@ -38,8 +37,7 @@ public class WardController {
                 .mapToLong(a -> Duration.between(a.createdAt, a.ackedAt).toSeconds()).average();
         long emergencies = list.stream().filter(a -> a.severity == Alert.Severity.EMERGENCY).count();
         long unacked = list.stream().filter(a -> a.status == Alert.Status.OPEN).count();
-        long completed = infusions.findAll().stream().filter(i -> i.status == Infusion.Status.COMPLETED && i.endedAt != null
-                && i.endedAt.isAfter(since)).count();
+        long completed = infusions.countCompletedInWard(wardId, since);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("since", since); out.put("alertsByType", byType); out.put("emergencies", emergencies);
         out.put("openAlerts", unacked); out.put("avgAckSeconds", ackSec.isPresent() ? Math.round(ackSec.getAsDouble()) : null);
