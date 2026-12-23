@@ -30,7 +30,7 @@ export default function Layout({ children }: { children: ReactNode }) {
   const side = (
     <aside className="flex h-full w-60 flex-col bg-navy">
       <div className="flex items-center gap-2.5 border-b border-white/10 px-6 py-5">
-        <div className="grid h-9 w-9 place-items-center rounded-lg bg-brand text-white"><Droplet size={20} fill="currentColor" /></div>
+        <img src="/icons/dashboard-192.png" alt="" width={36} height={36} className="rounded-lg" />
         <div>
           <div className="text-sm font-bold tracking-wide text-white">INFU RETRO</div>
           <div className="text-xs text-white/50">스마트 수액 모니터링</div>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <title>MEDIPOLE</title>
+  <path fill="none" stroke="#2563EB" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"
+    d="M40 22 V20 L68 6 V33 L98 18 V46 L68 61 V88 L40 102 V96 M13 60.5 L10 62 V90 L25 82.5"/>
+  <path fill="#2563EB" fill-rule="evenodd" d="
+    M31 30 H49 Q58 30 58 39 V63 Q58 72 49 72 H31 Q22 72 22 63 V39 Q22 30 31 30Z
+    M38 37 H42 Q44 37 44 39 V44 H49 Q51 44 51 46 V50 Q51 52 49 52 H44 V57 Q44 59 42 59 H38 Q36 59 36 57 V52 H31 Q29 52 29 50 V46 Q29 44 31 44 H36 V39 Q36 37 38 37Z
+    M31.5 63 H48.5 Q51 63 51 65.5 Q51 68 48.5 68 H31.5 Q29 68 29 65.5 Q29 63 31.5 63Z
+    M40 76 C39 77.5 35 81 35 83 C35 85.8 37.2 88 40 88 C42.8 88 45 85.8 45 83 C45 81 41 77.5 40 76Z"/>
+</svg>
