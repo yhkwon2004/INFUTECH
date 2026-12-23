@@ -32,7 +32,7 @@ class GoogleTokenVerifierTest {
         RSAKey jwk = new RSAKey.Builder((RSAPublicKey) kp.getPublic()).privateKey((RSAPrivateKey) kp.getPrivate()).keyID("k1").build();
         enc = new NimbusJwtEncoder(new ImmutableJWKSet<SecurityContext>(new JWKSet(jwk)));
         var props = new AppProperties(new AppProperties.Jwt("x".repeat(32), 1), List.of(), null, null, null, null, false,
-                new AppProperties.Google(CLIENT, "http://unused"));
+                new AppProperties.Google(CLIENT, "http://unused"), null, null, 0);
         v = new GoogleTokenVerifier(props);
         v.useDecoder(NimbusJwtDecoder.withPublicKey((RSAPublicKey) kp.getPublic()).build());
     }

@@ -37,6 +37,22 @@ public class Infusion {
     @Column(name = "eta_at") public Instant etaAt;
     @Column(name = "updated_at") public Instant updatedAt;
 
+    /** 다른 채널의 수신으로 폴대가 온라인이어도 이 채널의 마지막 값은 오래됐을 수 있다. */
+    public boolean monitoring(Instant now, int maxAgeSeconds) {
+        return status == Status.RUNNING && "MONITOR".equals(phase)
+                && updatedAt != null && !updatedAt.isBefore(now.minusSeconds(maxAgeSeconds));
+    }
+
+    /** 의심·경보·회복 중이거나 흐름을 측정하지 못한 동안에는 종료 예측을 보류한다. */
+    public boolean hasStableFlow() {
+        return "MONITOR".equals(fsm) && (label == null || "NORMAL".equals(label))
+                && flowMlh != null && flowMlh.signum() > 0;
+    }
+
+    public boolean hasFutureEta(Instant now) {
+        return hasStableFlow() && remainingMl != null && remainingMl.signum() > 0 && etaAt != null && etaAt.isAfter(now);
+    }
+
     public double remainingPct() {
         if (remainingMl == null || volumeMl == null || volumeMl.signum() == 0) return -1;
         return Math.max(0, Math.min(100, 100.0 * remainingMl.doubleValue() / volumeMl.doubleValue()));

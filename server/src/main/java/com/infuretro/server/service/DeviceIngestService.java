@@ -1,6 +1,7 @@
 package com.infuretro.server.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.infuretro.server.config.AppProperties;
 import com.infuretro.server.domain.*;
 import com.infuretro.server.repo.*;
 import java.math.BigDecimal;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 장치 MQTT 메시지 처리 (MqttGateway 의 단일 작업 스레드에서 호출).
+ * 장치 MQTT · HTTPS 메시지 처리.
  *   telemetry → 폴대 상태 · 채널별 최신값 갱신, 10초마다 시계열 저장, 화면 방송
  *   event     → 알림 생성 (CNN 이상은 서버에서 같은 가중치로 재검증) · 간호 기록
  *   status    → 온라인/오프라인 (LWT)
@@ -27,11 +28,13 @@ public class DeviceIngestService {
     private final PoleRepo poles; private final InfusionRepo infusions; private final SampleRepo samples;
     private final RecordRepo records; private final AlertService alertSvc; private final Broadcaster bc;
     private final CnnModel cnn; private final PatientRepo patients; private final InfusionService infusionSvc;
+    private final int offlineAfterSec;
     private final Map<Long, Long> lastSample = new ConcurrentHashMap<>();
 
     public DeviceIngestService(PoleRepo poles, InfusionRepo infusions, SampleRepo samples, RecordRepo records,
                                AlertService alertSvc, Broadcaster bc, CnnModel cnn, PatientRepo patients,
-                               @org.springframework.context.annotation.Lazy InfusionService infusionSvc) {
+                               @org.springframework.context.annotation.Lazy InfusionService infusionSvc, AppProperties props) {
+        this.offlineAfterSec = props.alerts().offlineAfterSec();
         this.patients = patients; this.infusionSvc = infusionSvc;
         this.poles = poles; this.infusions = infusions; this.samples = samples; this.records = records;
         this.alertSvc = alertSvc; this.bc = bc; this.cnn = cnn;
@@ -45,10 +48,9 @@ public class DeviceIngestService {
         });
     }
 
-    public void onTelemetry(String poleId, JsonNode n) {
-        Pole p = pole(poleId);
+    private void updatePole(Pole p, JsonNode n, Instant measuredAt) {
         boolean wasOffline = !p.online;
-        p.online = true; p.lastSeenAt = Instant.now();
+        p.online = true; p.lastSeenAt = measuredAt;
         JsonNode bat = n.path("bat");
         if (!bat.isMissingNode()) {
             p.batteryPct = bat.path("pct").asInt(); p.batteryMv = bat.path("mv").asInt();
@@ -57,13 +59,29 @@ public class DeviceIngestService {
         if (n.has("rssi")) p.rssi = n.get("rssi").asInt();
         if (n.has("fw")) p.fw = n.get("fw").asText();
         poles.save(p);
-        if (wasOffline) alertSvc.resolve(Alert.Type.DEVICE_OFFLINE, null, poleId);
+        if (wasOffline) alertSvc.resolve(Alert.Type.DEVICE_OFFLINE, null, p.id);
+    }
 
-        Instant now = Instant.now();
+    public void onTelemetry(String poleId, JsonNode n) {
+        Instant received = Instant.now();
+        JsonNode ts = n.path("ts");
+        if (!ts.isMissingNode() && (!ts.isIntegralNumber() || !ts.canConvertToLong())) return;
+        // NTP 동기화 전 펌웨어(ts=0)와 시각이 없는 장치는 수신 시각을 쓴다.
+        Instant measured = ts.longValue() == 0 ? received : Instant.ofEpochMilli(ts.longValue());
+        if (measured.isBefore(received.minusSeconds(offlineAfterSec))
+                || measured.isAfter(received.plusSeconds(offlineAfterSec))) return;
+        if (measured.isAfter(received)) measured = received;
+
+        Pole p = poles.findForTelemetry(poleId).orElseGet(() -> pole(poleId));
+        // 폴대 정보는 최신 프레임만 갱신한다. 일부 채널이 빠진 프레임은 채널별로 순서를 따진다.
+        boolean updated = p.lastSeenAt == null || measured.isAfter(p.lastSeenAt);
+        if (updated) updatePole(p, n, measured);
+        else if (!p.online) return;
         for (JsonNode c : n.path("ch")) {
             int ch = c.path("i").asInt();
             Infusion inf = infusions.findActive(poleId, ch).orElse(null);
             if (inf == null) continue;                       // 처방이 없는 갈고리
+            if (measured.isBefore(inf.prescribedAt) || (inf.updatedAt != null && !measured.isAfter(inf.updatedAt))) continue;
             inf.phase = c.path("ph").asText(null);
             inf.fsm = c.path("fsm").asText(null);
             String lab = c.path("lab").asText("");
@@ -72,34 +90,38 @@ public class DeviceIngestService {
             if (pr.isArray() && pr.size() == 3) {
                 inf.pNormal = (float) pr.get(0).asDouble(); inf.pFreeFlow = (float) pr.get(1).asDouble();
                 inf.pOcclusion = (float) pr.get(2).asDouble();
-            }
+            } else inf.pNormal = inf.pFreeFlow = inf.pOcclusion = null;
             if ("IDLE".equals(inf.phase)) {
-                inf.weightG = null; inf.flowMlh = null; inf.etaAt = null;
+                inf.weightG = null; inf.remainingMl = null; inf.flowMlh = null; inf.etaAt = null;
             } else {
-                inf.weightG = bd(c.path("w").asDouble(), 2);
-                inf.remainingMl = bd(Math.min(c.path("rem").asDouble(), inf.volumeMl.doubleValue()), 1);
-                inf.flowMlh = "MONITOR".equals(inf.phase) ? bd(c.path("flow").asDouble(), 1) : null;
-                double eta = c.path("eta").asDouble(-1);
-                inf.etaAt = eta >= 0 ? now.plusSeconds((long) eta) : null;
+                // 누락된 숫자를 0으로 해석하면 소진·유속 이탈로 잘못 표시된다.
+                inf.weightG = number(c.path("w"), 2);
+                BigDecimal rem = number(c.path("rem"), 1);
+                inf.remainingMl = rem == null || rem.signum() < 0 ? null : rem.min(inf.volumeMl);
+                inf.flowMlh = "MONITOR".equals(inf.phase) ? number(c.path("flow"), 1) : null;
+                JsonNode eta = c.path("eta");
+                inf.etaAt = "MONITOR".equals(inf.phase) && eta.canConvertToInt() && eta.asDouble() > 0
+                        ? measured.plusSeconds((long) Math.ceil(eta.asDouble())) : null;
             }
-            inf.updatedAt = now;
+            inf.updatedAt = measured;
             if (inf.status == Infusion.Status.PRESCRIBED && "MONITOR".equals(inf.phase)) {   // 장치가 감시를 시작하면 투여 시작으로 본다
-                inf.status = Infusion.Status.RUNNING; inf.startedAt = now;
+                inf.status = Infusion.Status.RUNNING; inf.startedAt = measured;
                 records.save(InfusionRecord.of(inf.id, "STARTED", "장치 감시 시작 — 투여 시작", null));
             }
             infusions.save(inf);
+            updated = true;
             Long last = lastSample.get(inf.id);
-            if (inf.weightG != null && (last == null || now.toEpochMilli() - last >= SAMPLE_EVERY_MS)) {
+            if (inf.weightG != null && (last == null || measured.toEpochMilli() - last >= SAMPLE_EVERY_MS)) {
                 TelemetrySample s = new TelemetrySample();
-                s.infusionId = inf.id; s.ts = now; s.weightG = inf.weightG.floatValue();
+                s.infusionId = inf.id; s.ts = measured; s.weightG = inf.weightG.floatValue();
                 s.flowMlh = inf.flowMlh == null ? null : inf.flowMlh.floatValue();
                 s.remainingMl = inf.remainingMl == null ? null : inf.remainingMl.floatValue();
                 s.label = inf.label; s.pFreeFlow = inf.pFreeFlow; s.pOcclusion = inf.pOcclusion;
                 samples.save(s);
-                lastSample.put(inf.id, now.toEpochMilli());
+                lastSample.put(inf.id, measured.toEpochMilli());
             }
         }
-        bc.bedOfPole(poleId);
+        if (updated) bc.bedOfPole(poleId);
     }
 
     public void onEvent(String poleId, JsonNode n) {
@@ -133,7 +155,7 @@ public class DeviceIngestService {
             case "EMPTY" -> { if (inf != null) alertSvc.raise(Alert.Type.EMPTY, AlertService.Ctx.of(inf, poleId), ex); }
             case "LOW" -> { if (inf != null) alertSvc.raise(Alert.Type.LOW, AlertService.Ctx.of(inf, poleId), ex); }
             case "BAG_CHANGED", "BAG_HUNG" -> { if (inf != null) records.save(InfusionRecord.of(inf.id, "BAG_CHANGED", "수액백 걸림 · 교체 감지 (CH" + ch + ")", null)); }
-            case "BAG_REMOVED" -> { if (inf != null) records.save(InfusionRecord.of(inf.id, "BAG_REMOVED", "수액백 분리 감지 (CH" + ch + ")", null)); }
+            case "BAG_REMOVED" -> { if (inf != null) records.save(InfusionRecord.of(inf.id, "BAG_REMOVED", "수액백 미감지 · 소진 또는 분리 여부 확인 (CH" + ch + ")", null)); }
             case "MONITOR_START" -> { if (inf != null) records.save(InfusionRecord.of(inf.id, "MONITOR", "기준 유속 확정 · 이상 감시 시작", null)); }
             case "RECOVERED" -> {
                 if (inf != null) {
@@ -179,5 +201,8 @@ public class DeviceIngestService {
 
     private static float nz(Float f) { return f == null ? 0f : f; }
 
-    private static BigDecimal bd(double v, int scale) { return BigDecimal.valueOf(v).setScale(scale, RoundingMode.HALF_UP); }
+    private static BigDecimal number(JsonNode value, int scale) {
+        return value.isNumber() && Double.isFinite(value.asDouble())
+                ? value.decimalValue().setScale(scale, RoundingMode.HALF_UP) : null;
+    }
 }

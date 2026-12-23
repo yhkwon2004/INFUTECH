@@ -50,13 +50,16 @@ public class RuleEngine {
         }
         for (Infusion i : infusions.findRunning()) {
             Pole pole = i.poleId == null ? null : poles.findById(i.poleId).orElse(null);
-            if (pole == null || !pole.online) continue;
+            if (pole == null || !pole.online || !i.monitoring(now, cfg.offlineAfterSec())) {
+                deviationSince.remove(i.id);
+                continue;
+            }
             // 종료 임박
-            if (i.etaAt != null && i.etaAt.isBefore(now.plusSeconds(60L * cfg.changeSoonMin())) && "MONITOR".equals(i.phase))
+            if (i.hasFutureEta(now) && i.etaAt.isBefore(now.plusSeconds(60L * cfg.changeSoonMin())))
                 alerts.raise(Alert.Type.CHANGE_SOON, AlertService.Ctx.of(i, i.poleId),
-                        new AlertService.Extra(null, null, null, null, null, "약 " + Math.max(0, Duration.between(now, i.etaAt).toMinutes()) + "분 남음"));
+                        new AlertService.Extra(null, null, null, null, null, "약 " + Math.max(1, Duration.between(now, i.etaAt).toMinutes()) + "분 남음"));
             // 처방 대비 속도 불일치 (지속될 때만)
-            if (i.rxRateMlh != null && i.flowMlh != null && "MONITOR".equals(i.phase)) {
+            if (i.rxRateMlh != null && i.flowMlh != null) {
                 double rx = i.rxRateMlh.doubleValue(), dev = 100 * (i.flowMlh.doubleValue() - rx) / rx;
                 if (Math.abs(dev) > cfg.rateDeviationPct()) {
                     Instant since = deviationSince.computeIfAbsent(i.id, k -> now);
@@ -67,7 +70,7 @@ public class RuleEngine {
                     deviationSince.remove(i.id);
                     alerts.resolve(Alert.Type.RATE_DEVIATION, i.id, i.poleId);
                 }
-            }
+            } else deviationSince.remove(i.id);
             // 1시간 투여량 자동 기록
             if (i.remainingMl != null) {
                 Instant last = lastHourly.computeIfAbsent(i.id, k -> now);

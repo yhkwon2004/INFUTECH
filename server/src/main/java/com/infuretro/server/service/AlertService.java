@@ -22,11 +22,13 @@ public class AlertService {
     private final AlertRepo alerts; private final RecordRepo records; private final NurseRepo nurses;
     private final Broadcaster bc; private final PushService push; private final MqttGateway mqtt;
     private final AppProperties.Alerts cfg;
+    private final PatientRepo patients;
 
     public AlertService(AlertRepo alerts, RecordRepo records, NurseRepo nurses, Broadcaster bc, PushService push,
-                        @Lazy MqttGateway mqtt, AppProperties props) {
+                        @Lazy MqttGateway mqtt, AppProperties props, PatientRepo patients) {
         this.alerts = alerts; this.records = records; this.nurses = nurses; this.bc = bc; this.push = push; this.mqtt = mqtt;
         this.cfg = props.alerts();
+        this.patients = patients;
     }
 
     /** 알림 발생에 필요한 문맥 */
@@ -42,9 +44,17 @@ public class AlertService {
     }
 
     public Alert raise(Alert.Type type, Ctx ctx, Extra ex) {
+        // 최초 호출은 잠글 알림 행이 없으므로 앱과 침상 버튼 모두 환자 행부터 잠근다.
+        // 기존 호출은 확인 요청과 같은 알림 행도 잠가 횟수 갱신이 확인을 덮어쓰지 않게 한다.
+        if (type == Alert.Type.NURSE_CALL)
+            patients.findForNurseCall(ctx.patient().id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "환자 없음"));
         if (ex.deviceEventId() != null && alerts.existsByDeviceEventId(ex.deviceEventId())) return null;   // QoS1 재전송
         Long infId = ctx.infusion() == null ? null : ctx.infusion().id;
-        Optional<Alert> open = alerts.findOpen(type, infId, ctx.poleId());
+        Optional<Alert> open = type == Alert.Type.NURSE_CALL
+                ? alerts.findFirstByPatientIdAndWardIdAndTypeAndStatusOrderByCreatedAtDesc(
+                        ctx.patient().id, ctx.wardId(), type, Alert.Status.OPEN)
+                : alerts.findOpen(type, infId, ctx.poleId());
         if (open.isPresent()) {
             Alert a = open.get();
             // 장치 이벤트 · 환자 호출만 '반복 발생'으로 센다. 규칙 엔진이 주기적으로 다시 확인한 것은 문구만 갱신한다.
@@ -53,6 +63,7 @@ public class AlertService {
             if (!repeat && msg.equals(a.message)) return a;
             if (repeat) a.occurrences++;
             a.message = msg; a.updatedAt = Instant.now();
+            if (type == Alert.Type.NURSE_CALL) a.poleId = ctx.poleId();
             if (ex.pFreeFlow() != null) { a.pFreeFlow = ex.pFreeFlow(); a.pOcclusion = ex.pOcclusion(); a.pattern = ex.pattern(); }
             alerts.save(a);
             bc.alert(a, repeat ? "repeat" : "updated");
@@ -73,7 +84,7 @@ public class AlertService {
         if (a.severity != Alert.Severity.INFO) {
             String where = ctx.patient() != null && ctx.patient().bed != null ? ctx.patient().bed.label : ctx.poleId();
             push.toNurse(a.assignedNurseId, "[" + label(a.severity) + "] " + where, a.message);
-            if (type == Alert.Type.NURSE_CALL) push.toPatient(a.patientId, "호출 접수", "간호사에게 알렸어요. 곧 방문합니다.");
+            if (type == Alert.Type.NURSE_CALL) push.toPatient(a.patientId, "호출 접수", "간호사에게 호출을 보냈어요.");
         }
         return a;
     }
@@ -151,7 +162,7 @@ public class AlertService {
     }
 
     private Alert get(long id) {
-        return alerts.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "알림 없음"));
+        return alerts.findForUpdate(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "알림 없음"));
     }
 
     private static String label(Alert.Severity s) {

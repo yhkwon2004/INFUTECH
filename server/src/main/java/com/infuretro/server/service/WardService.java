@@ -1,5 +1,6 @@
 package com.infuretro.server.service;
 
+import com.infuretro.server.config.AppProperties;
 import com.infuretro.server.domain.*;
 import com.infuretro.server.mqtt.MqttGateway;
 import com.infuretro.server.repo.*;
@@ -19,11 +20,13 @@ public class WardService {
     private final WardRepo wards; private final BedRepo beds; private final PatientRepo patients; private final PoleRepo poles;
     private final InfusionRepo infusions; private final AlertRepo alerts; private final NurseRepo nurses;
     private final MqttGateway mqtt;
+    private final int offlineAfterSec;
 
     public WardService(WardRepo wards, BedRepo beds, PatientRepo patients, PoleRepo poles, InfusionRepo infusions,
-                       AlertRepo alerts, NurseRepo nurses, @Lazy MqttGateway mqtt) {
+                       AlertRepo alerts, NurseRepo nurses, @Lazy MqttGateway mqtt, AppProperties props) {
         this.wards = wards; this.beds = beds; this.patients = patients; this.poles = poles; this.infusions = infusions;
         this.alerts = alerts; this.nurses = nurses; this.mqtt = mqtt;
+        this.offlineAfterSec = props.alerts().offlineAfterSec();
     }
 
     public Overview overview(String wardId) {
@@ -71,8 +74,9 @@ public class WardService {
 
     BedView bedView(Bed b, Patient p, Pole pole, List<Infusion> inf, List<Alert> al) {
         PoleView pv = pole == null ? null : poleView(pole);
-        boolean online = pole != null && pole.online;
-        List<InfusionView> iv = inf.stream().map(i -> infusionView(i, online, al)).toList();
+        boolean online = pv != null && pv.online();
+        Instant now = Instant.now();
+        List<InfusionView> iv = inf.stream().map(i -> infusionView(i, pv, al, now)).toList();
         Color color; String text;
         if (p == null) { color = Color.EMPTY; text = "비어있음"; }
         else if (al.stream().anyMatch(a -> a.severity == Alert.Severity.EMERGENCY)) { color = Color.RED; text = topText(al); }
@@ -81,7 +85,7 @@ public class WardService {
         else {
             color = iv.stream().map(InfusionView::color).max(Comparator.comparingInt(WardService::rank)).orElse(Color.GRAY);
             text = switch (color) { case RED -> "응급"; case ORANGE -> "주의"; case GREEN -> "정상"; default -> "확인 중"; };
-            if (al.stream().anyMatch(a -> a.severity == Alert.Severity.WARNING) && color == Color.GREEN) { color = Color.ORANGE; text = topText(al); }
+            if (al.stream().anyMatch(a -> a.severity == Alert.Severity.WARNING) && color != Color.RED) { color = Color.ORANGE; text = topText(al); }
         }
         return new BedView(b.id, b.label, b.room.name, b.position, p == null ? null : patientView(p), pv, iv, color, text,
                 al.stream().map(this::alertView).toList());
@@ -95,22 +99,48 @@ public class WardService {
     }
 
     private static int rank(Color c) {
-        return switch (c) { case RED -> 4; case ORANGE -> 3; case GREEN -> 2; case GRAY -> 1; case EMPTY -> 0; };
+        // 한 채널이라도 확인할 수 없으면 전체를 정상으로 표시하지 않는다.
+        return switch (c) { case RED -> 4; case ORANGE -> 3; case GRAY -> 2; case GREEN -> 1; case EMPTY -> 0; };
     }
 
-    public InfusionView infusionView(Infusion i, boolean poleOnline, List<Alert> openAlerts) {
-        double pct = i.remainingPct();
+    public InfusionView infusionView(Infusion i) {
+        if (!i.status.active()) return infusionView(i, null, List.of(), Instant.now());
+        return infusionView(i, patientPole(i.patient), alerts.findByInfusionIdAndStatus(i.id, Alert.Status.OPEN), Instant.now());
+    }
+
+    private PoleView patientPole(Patient p) {
+        return p.bed == null ? null : poles.findByBedId(p.bed.id).map(this::poleView).orElse(null);
+    }
+
+    public List<InfusionView> infusionHistory(Patient p, List<Alert> history) {
+        PoleView pole = patientPole(p);
+        List<Alert> open = history.stream().filter(a -> a.status == Alert.Status.OPEN).toList();
+        Instant now = Instant.now();
+        return infusions.findByPatientIdOrderByPrescribedAtDesc(p.id).stream()
+                .map(i -> infusionView(i, pole, open, now)).toList();
+    }
+
+    private InfusionView infusionView(Infusion i, PoleView pole, List<Alert> openAlerts, Instant now) {
+        boolean current = pole != null && pole.online() && pole.id().equals(i.poleId)
+                && i.monitoring(now, offlineAfterSec);
+        // 진행 중인 투여의 측정값만 가린다. 종료된 투여의 기록은 유지한다.
+        boolean showReading = current || !i.status.active();
+        double pct = showReading ? i.remainingPct() : -1;
         boolean emergency = openAlerts.stream().anyMatch(a -> Objects.equals(a.infusionId, i.id) && a.severity == Alert.Severity.EMERGENCY);
+        boolean deviation = openAlerts.stream().anyMatch(a -> Objects.equals(a.infusionId, i.id) && a.type == Alert.Type.RATE_DEVIATION);
         Color c;
-        if (!poleOnline || i.remainingMl == null || i.updatedAt == null) c = Color.GRAY;
-        else if (emergency || pct < 10) c = Color.RED;
-        else if (pct < 30) c = Color.ORANGE;
-        else c = Color.GREEN;
-        float[] probs = i.pNormal == null ? null : new float[]{i.pNormal, i.pFreeFlow, i.pOcclusion};
+        if (emergency || (current && "ALARM".equals(i.fsm))) c = Color.RED;
+        else if (!current || pct < 0) c = Color.GRAY;
+        else if (pct < 10) c = Color.RED;
+        else if (deviation || pct < 30) c = Color.ORANGE;
+        else c = i.hasStableFlow() ? Color.GREEN : Color.GRAY;
+        float[] probs = !showReading || i.pNormal == null ? null : new float[]{i.pNormal, i.pFreeFlow, i.pOcclusion};
         return new InfusionView(i.id, i.channel, i.drugName, i.volumeMl.doubleValue(),
                 i.rxRateMlh == null ? null : i.rxRateMlh.doubleValue(), i.dripSet, i.status.name(), i.startedAt,
-                i.remainingMl == null ? null : i.remainingMl.doubleValue(), pct, i.flowMlh == null ? null : i.flowMlh.doubleValue(),
-                i.etaAt, i.phase, i.fsm, i.label, probs, c, i.updatedAt);
+                !showReading || i.remainingMl == null ? null : i.remainingMl.doubleValue(), pct,
+                !showReading || i.flowMlh == null ? null : i.flowMlh.doubleValue(),
+                current && !emergency && !deviation && i.hasFutureEta(now) ? i.etaAt : null,
+                i.phase, showReading ? i.fsm : null, showReading ? i.label : null, probs, c, i.updatedAt);
     }
 
     public PatientView patientView(Patient p) {
@@ -120,7 +150,8 @@ public class WardService {
     }
 
     public PoleView poleView(Pole p) {
-        return new PoleView(p.id, p.online, p.lastSeenAt, p.batteryPct, p.charging, p.usbPower, p.rssi, p.fw);
+        boolean online = p.online && p.lastSeenAt != null && !p.lastSeenAt.isBefore(Instant.now().minusSeconds(offlineAfterSec));
+        return new PoleView(p.id, online, p.lastSeenAt, p.batteryPct, p.charging, p.usbPower, p.rssi, p.fw);
     }
 
     public AlertView alertView(Alert a) {
@@ -135,18 +166,24 @@ public class WardService {
 
     public PatientStatus patientStatus(long patientId) {
         Patient p = patients.findById(patientId).orElseThrow();
-        Pole pole = p.bed == null ? null : poles.findByBedId(p.bed.id).orElse(null);
-        boolean online = pole != null && pole.online;
+        PoleView pole = patientPole(p);
+        boolean online = pole != null && pole.online();
         List<Alert> al = alerts.findByPatientIdOrderByCreatedAtDesc(p.id).stream().filter(a -> a.status == Alert.Status.OPEN).toList();
-        List<InfusionView> iv = infusions.findActiveByPatient(p.id).stream().map(i -> infusionView(i, online, al)).toList();
-        Color c = iv.stream().map(InfusionView::color).max(Comparator.comparingInt(WardService::rank)).orElse(Color.GRAY);
+        Instant now = Instant.now();
+        List<InfusionView> iv = infusions.findActiveByPatient(p.id).stream().map(i -> infusionView(i, pole, al, now)).toList();
+        Color c = al.stream().anyMatch(a -> a.severity == Alert.Severity.EMERGENCY) ? Color.RED
+                : iv.stream().map(InfusionView::color).max(Comparator.comparingInt(WardService::rank)).orElse(Color.GRAY);
         String text;
-        if (iv.isEmpty()) text = "처방 대기 중";
-        else if (al.stream().anyMatch(a -> a.type == Alert.Type.NURSE_CALL)) text = "간호사가 곧 방문합니다";
-        else if (c == Color.RED) text = "간호사가 곧 방문합니다";
-        else if (c == Color.ORANGE) text = "곧 교체 시간입니다";
-        else if (c == Color.GREEN) text = "순조롭게 투여 중 ✓";
-        else text = "기기 연결을 확인하고 있어요";
-        return new PatientStatus(patientView(p), iv, c, text, online, Instant.now());
+        if (c == Color.RED) text = "수액 상태를 간호사에게 확인해 주세요";
+        else if (al.stream().anyMatch(a -> a.type == Alert.Type.RATE_DEVIATION)) text = "수액 속도 확인이 필요해요";
+        else if (c == Color.ORANGE) text = "수액이 얼마 남지 않았어요";
+        else if (al.stream().anyMatch(a -> a.type == Alert.Type.NURSE_CALL)) text = "간호사 호출을 보냈어요";
+        else if (iv.isEmpty()) text = "처방 대기 중";
+        else if (!online) text = "기기 연결이 끊겼어요";
+        else if (c == Color.GREEN) text = "수액 투여 중이에요";
+        else if (iv.stream().allMatch(i -> "PAUSED".equals(i.status()))) text = "투여가 일시 중지됐어요";
+        else if (iv.stream().allMatch(i -> "PRESCRIBED".equals(i.status()))) text = "투여 준비 중이에요";
+        else text = "수액 상태를 확인하고 있어요";
+        return new PatientStatus(patientView(p), iv, c, text, online, now);
     }
 }

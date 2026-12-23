@@ -41,11 +41,11 @@ public class PatientController {
     @GetMapping("/{id}")
     public Object detail(@PathVariable long id) {
         Patient p = patients.findById(id).orElseThrow();
+        var history = alerts.findByPatientIdOrderByCreatedAtDesc(id);
         return java.util.Map.of(
                 "patient", ward.patientView(p),
-                "infusions", infusions.findByPatientIdOrderByPrescribedAtDesc(id).stream()
-                        .map(i -> ward.infusionView(i, true, List.of())).toList(),
-                "alerts", alerts.findByPatientIdOrderByCreatedAtDesc(id).stream().limit(50).map(ward::alertView).toList());
+                "infusions", ward.infusionHistory(p, history),
+                "alerts", history.stream().limit(50).map(ward::alertView).toList());
     }
 
     @PostMapping

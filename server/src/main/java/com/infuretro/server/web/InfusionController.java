@@ -30,7 +30,7 @@ public class InfusionController {
     public record NoteReq(@NotBlank String kind, String text) {}
 
     private long nurse(Authentication a) { return CurrentUser.of(a).id(); }
-    private Views.InfusionView view(Infusion i) { return ward.infusionView(i, true, List.of()); }
+    private Views.InfusionView view(Infusion i) { return ward.infusionView(i); }
 
     @GetMapping("/{id}")
     public Views.InfusionView get(@PathVariable long id) { return view(infusions.findById(id).orElseThrow()); }
