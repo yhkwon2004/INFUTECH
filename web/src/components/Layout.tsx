@@ -25,7 +25,10 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false)
   const canInstall = useCanInstall()
   // PC에서 탭·작업표시줄만 보고도 알 수 있게 미확인 알림 수를 제목에 붙인다
-  useEffect(() => { document.title = open ? `(${open}) INFULAB` : 'INFULAB 간호사 대시보드' }, [open])
+  useEffect(() => {
+    document.title = open ? `(${open}) INFULAB` : 'INFULAB 간호사 대시보드'
+    return () => { document.title = 'INFULAB 간호사 대시보드' }
+  }, [open])
 
   const side = (
     <aside className="flex h-full w-60 flex-col bg-navy">

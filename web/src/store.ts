@@ -1,12 +1,14 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import type { AlertView, BedView, Overview, User } from './types'
 
+// 공용 태블릿에서 이전 버전이 보관하던 영구 로그인은 복원하지 않는다.
+try { localStorage.removeItem('infu-auth') } catch { /* 브라우저에서 저장소를 차단한 경우 */ }
 interface AuthState { token?: string; user?: User; login(t: string, u: User): void; logout(): void }
 export const useAuth = create<AuthState>()(persist((set) => ({
-  login: (token, user) => set({ token, user }),
-  logout: () => set({ token: undefined, user: undefined }),
-}), { name: 'infu-auth' }))
+  login: (token, user) => { clearWard(); set({ token, user }) },
+  logout: () => { clearWard(); set({ token: undefined, user: undefined }) },
+}), { name: 'infu-auth', storage: createJSONStorage(() => sessionStorage) }))
 
 interface WardState {
   overview?: Overview
@@ -59,3 +61,8 @@ export const useWard = create<WardState>()((set) => ({
   setMuted: (mutedUntil) => set({ mutedUntil }),
   toggleSound: () => set((s) => ({ soundOn: !s.soundOn })),
 }))
+
+// 계정 전환 시 첫 렌더 전에 이전 병동과 임시 무음 상태를 비운다.
+export function clearWard() {
+  useWard.setState({ overview: undefined, alerts: [], live: false, mode: 'ws', mutedUntil: 0 })
+}

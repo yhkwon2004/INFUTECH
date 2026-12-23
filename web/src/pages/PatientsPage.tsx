@@ -22,7 +22,7 @@ export default function PatientsPage() {
       <Card>
         <div className="border-b border-line p-4">
           <div className="relative max-w-sm"><Search size={18} className="absolute left-3 top-3 text-sub" />
-            <input className={`${input} pl-10`} placeholder="이름 · 침상 · 담당 간호사" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className={`${input} pl-10`} placeholder="표시 이름 · 침상 · 담당 간호사" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <div className="overflow-x-auto">

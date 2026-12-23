@@ -81,10 +81,8 @@ rx.forEach((list: [string, number, number | undefined, number, number][], pi: nu
   infs.push(inf)
 }))
 const alerts: Alert[] = []
-// 데모 구글 이메일 → 간호사 id (새로고침해도 유지되도록 localStorage)
-const LINKS_KEY = 'infu-demo-links'
-const links = new Map<string, number>(JSON.parse(localStorage.getItem(LINKS_KEY) ?? '[]'))
-const saveLinks = () => localStorage.setItem(LINKS_KEY, JSON.stringify([...links]))
+// 가상 계정의 연결 정보는 데모 실행 중에만 사용한다.
+const links = new Map<string, number>()
 let muteUntil = 0
 
 // ── 뷰 변환 (서버 WardService 와 같은 규칙) ─────────────────────────────
@@ -259,7 +257,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     const n = nurses.find((x) => x.employeeNo === String(body?.employeeNo ?? '').trim())
     if (!n || body?.password !== 'infu1234') throw new DemoError(401, '사번 또는 비밀번호가 맞지 않습니다')
     const g = body?.googleCredential as string | undefined
-    if (g) { if (links.has(g) && links.get(g) !== n.id) throw new DemoError(409, '이 구글 계정은 다른 사용자에게 연결되어 있습니다'); for (const [k, v] of links) if (v === n.id) links.delete(k); links.set(g, n.id); saveLinks() }
+    if (g) { if (links.has(g) && links.get(g) !== n.id) throw new DemoError(409, '이 구글 계정은 다른 사용자에게 연결되어 있습니다'); for (const [k, v] of links) if (v === n.id) links.delete(k); links.set(g, n.id) }
     return session(n)
   }
   if (p === '/auth/google' && method === 'POST') {
@@ -271,8 +269,8 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
   need()
   const uid = ctx.user!.id
   if (p === '/auth/links') return [...links].filter(([, v]) => v === uid).map(([email]) => ({ provider: 'GOOGLE', email, linkedAt: iso() }))
-  if (p === '/auth/links/google' && method === 'POST') { const g = String(body?.credential); for (const [k, v] of links) if (v === uid) links.delete(k); links.set(g, uid); saveLinks(); return { provider: 'GOOGLE', email: g } }
-  if (p === '/auth/links/google' && method === 'DELETE') { for (const [k, v] of links) if (v === uid) links.delete(k); saveLinks(); return undefined }
+  if (p === '/auth/links/google' && method === 'POST') { const g = String(body?.credential); for (const [k, v] of links) if (v === uid) links.delete(k); links.set(g, uid); return { provider: 'GOOGLE', email: g } }
+  if (p === '/auth/links/google' && method === 'DELETE') { for (const [k, v] of links) if (v === uid) links.delete(k); return undefined }
 
   if (p === '/ward/overview') return overview()
   if (p === '/ward/stats') {

@@ -1,78 +1,120 @@
 import { Client } from '@stomp/stompjs'
-import { useAuth, useWard } from './store'
+import { clearWard, useAuth, useWard } from './store'
 import { api, DEMO } from './api'
 import { startDemo } from './demo/server'
 import type { AlertView, BedView, Overview } from './types'
 import { alarm } from './sound'
 
-/**
- * 실시간 갱신: STOMP(WebSocket)가 붙으면 그것으로, 안 붙으면(서버리스 배포 등) 3초 폴링으로 대신한다.
- * 폴링에서도 새 알림이 생기면 알림음을 울린다.
- */
-let client: Client | undefined
-let poller: ReturnType<typeof setInterval> | undefined
-let wsUp = false
+let stop: (() => void) | undefined
+let generation = 0
 
 export async function refresh() {
-  useWard.getState().setOverview(await api<Overview>('/ward/overview'))
-}
-
-async function poll() {
-  if (wsUp) return
-  const before = new Set(useWard.getState().alerts.map((a) => a.id))
-  try {
-    await refresh()
-    const st = useWard.getState()
-    st.setLive(true); st.setMode('poll')
-    st.alerts.filter((a) => a.status === 'OPEN' && !before.has(a.id)).forEach((a) => alarm(a))
-  } catch {
-    useWard.getState().setLive(false)
+  const auth = useAuth.getState()
+  if (!auth.token || !auth.user) return
+  const initial = useWard.getState()
+  const epoch = generation
+  const overview = await api<Overview>('/ward/overview', { cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  if (epoch !== generation || useAuth.getState() !== auth) return
+  if (overview.wardId !== auth.user.wardId) {
+    auth.logout()
+    throw new Error('병동이 변경되었습니다. 다시 로그인해 주세요.')
   }
+  // 조회 도중 실시간으로 갱신된 데이터는 이전 스냅샷으로 덮어쓰지 않는다.
+  const latest = useWard.getState()
+  if (latest.overview && (latest.overview !== initial.overview || latest.alerts !== initial.alerts)) return
+  latest.setOverview(overview)
 }
 
 export function connectLive() {
-  const { token, user } = useAuth.getState()
-  if (!token || !user || client) return
+  if (stop) disconnectLive()
+  const auth = useAuth.getState()
+  const { token, user } = auth
+  if (!token || !user) return
+  const epoch = generation
+  const current = () => generation === epoch && useAuth.getState() === auth
   if (DEMO) {
     useWard.getState().setLive(true)
     refresh().catch(() => undefined)
     startDemo({
-      bed: (b) => useWard.getState().upsertBed(b),
-      alert: (a, ev) => { useWard.getState().upsertAlert(a); if (ev === 'created' && a.status === 'OPEN') alarm(a) },
+      bed: (b) => { if (current()) useWard.getState().upsertBed(b) },
+      alert: (a, ev) => {
+        if (!current()) return
+        useWard.getState().upsertAlert(a)
+        if (ev === 'created' && a.status === 'OPEN') alarm(a)
+      },
     })
     return
   }
-  poller = setInterval(poll, 3000)
-  poll()
+
+  // STOMP 하트비트만으로는 토큰 만료·소속 변경·이벤트 누락을 확인할 수 없다.
+  // 연결 중에도 15초마다 서버와 대조하고, 연결이 끊기면 3초마다 조회한다.
+  let wsUp = false
+  let syncing = false
+  let nextCheck = 0
+  async function poll() {
+    if (!current() || syncing || (wsUp && Date.now() < nextCheck)) return
+    syncing = true
+    const started = Date.now()
+    const before = new Set(useWard.getState().alerts.map((a) => a.id))
+    try {
+      await refresh()
+      if (!current()) return
+      const st = useWard.getState()
+      st.setLive(true); st.setMode(wsUp ? 'ws' : 'poll')
+      nextCheck = started + 15000
+      if (!wsUp) st.alerts.filter((a) => a.status === 'OPEN' && !before.has(a.id)).forEach((a) => alarm(a))
+    } catch {
+      if (current()) useWard.getState().setLive(false)
+    } finally {
+      syncing = false
+    }
+  }
+  const recheck = () => { nextCheck = 0; void poll() }
+  const visible = () => { if (!document.hidden) recheck() }
+  const down = () => {
+    if (!current()) return
+    wsUp = false
+    useWard.getState().setLive(false)
+  }
   const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-  client = new Client({
+  const client = new Client({
     brokerURL: `${proto}://${location.host}/ws`,
     connectHeaders: { Authorization: `Bearer ${token}` },
     reconnectDelay: 3000, heartbeatIncoming: 10000, heartbeatOutgoing: 10000,
     onConnect: () => {
+      if (!current()) return
       wsUp = true
-      useWard.getState().setLive(true); useWard.getState().setMode('ws')
-      refresh().catch(() => undefined)
-      client!.subscribe(`/topic/ward/${user.wardId}`, (m) => {
+      client.subscribe(`/topic/ward/${user.wardId}`, (m) => {
+        if (!current()) return
         const d = JSON.parse(m.body) as { type: string; bed: BedView }
         if (d.type === 'bed') useWard.getState().upsertBed(d.bed)
       })
-      client!.subscribe(`/topic/alerts/${user.wardId}`, (m) => {
+      client.subscribe(`/topic/alerts/${user.wardId}`, (m) => {
+        if (!current()) return
         const d = JSON.parse(m.body) as { type: string; alert: AlertView }
         const isNew = !useWard.getState().alerts.some((a) => a.id === d.alert.id)
         useWard.getState().upsertAlert(d.alert)
         if (d.alert.status === 'OPEN' && (isNew || d.type === 'renotify' || d.type === 'escalated' || d.type === 'repeat')) alarm(d.alert)
       })
+      recheck()
     },
-    onWebSocketClose: () => { wsUp = false },
-    onStompError: () => { wsUp = false },
+    onWebSocketClose: down,
+    onStompError: down,
   })
+  const poller = setInterval(poll, 3000)
+  document.addEventListener('visibilitychange', visible)
+  stop = () => {
+    clearInterval(poller)
+    document.removeEventListener('visibilitychange', visible)
+    void client.deactivate()
+  }
+  void poll()
   client.activate()
 }
 
 export function disconnectLive() {
-  client?.deactivate(); client = undefined
-  if (poller) clearInterval(poller)
-  poller = undefined; wsUp = false
-  useWard.getState().setLive(false)
+  generation++
+  stop?.()
+  stop = undefined
+  clearWard()
 }

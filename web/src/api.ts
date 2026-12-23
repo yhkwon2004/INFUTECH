@@ -9,9 +9,15 @@ export class ApiError extends Error {
 }
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const token = useAuth.getState().token
+  const session = useAuth.getState()
+  const { token } = session
+  // 토큰 문자열이 재사용돼도 로그인 당시와 다른 세션에는 성공·401 모두 적용하지 않는다.
+  function checkSession() {
+    if (useAuth.getState() !== session) throw new DOMException('이전 로그인 요청', 'AbortError')
+  }
   if (DEMO) {
     await new Promise((r) => setTimeout(r, 120))
+    checkSession()
     try { return demoApi(init.method ?? 'GET', path, init.json as Record<string, unknown> | undefined, token) as T }
     catch (e) {
       if (e instanceof DemoError) {
@@ -26,6 +32,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   let body = init.body
   if (init.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(init.json) }
   const res = await fetch(`/api/v1${path}`, { ...init, headers, body })
+  checkSession()
   if (res.status === 401 && token) { useAuth.getState().logout(); throw new ApiError(401, '로그인이 만료되었습니다') }
   if (!res.ok) {
     let msg = res.statusText
@@ -34,6 +41,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     throw new ApiError(res.status, msg, body)
   }
   const text = await res.text()
+  checkSession()
   return (text ? JSON.parse(text) : undefined) as T
 }
 

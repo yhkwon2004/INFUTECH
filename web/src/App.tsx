@@ -13,16 +13,18 @@ import SettingsPage from './pages/SettingsPage'
 import AppDownload from './pages/AppDownload'
 
 export default function App() {
-  const token = useAuth((s) => s.token)
+  const session = useAuth()
   useEffect(() => {
-    if (token) connectLive(); else disconnectLive()
-  }, [token])
+    if (!session.token || !session.user) return
+    connectLive()
+    return disconnectLive
+  }, [session])
   // 환자 앱 설치 페이지는 로그인 없이 연다
   if (location.pathname === '/app') return <AppDownload />
   if (location.pathname === '/app/dashboard') return <AppDownload kind="nurse" />
-  if (!token) return <Login />
+  if (!session.token || !session.user) return <Login />
   return (
-    <Layout>
+    <Layout key={session.user.wardId + '/' + session.user.id}>
       <Routes>
         <Route path="/" element={<WardPage />} />
         <Route path="/patients" element={<PatientsPage />} />
