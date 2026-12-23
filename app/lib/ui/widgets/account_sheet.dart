@@ -51,7 +51,7 @@ class _AccountSheetState extends State<_AccountSheet> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (!changed) _error = '설정을 바꿀 수 없어요. 휴대폰 설정에서 MEDIPOLE 알림 권한을 확인해 주세요.';
+      if (!changed) _error = '설정을 바꿀 수 없어요. 휴대폰 설정에서 INFULAB 알림 권한을 확인해 주세요.';
     });
   }
 

@@ -4,16 +4,16 @@ import AppQr from '../components/AppQr'
 
 type Info = { version: string; sizeMb: number; minAndroid: string; sha256: string; built: string }
 
-/** 설치 페이지 두 종류: /app = 환자 앱(MEDIPOLE), /app/dashboard = 간호사 대시보드 앱(INFU RETRO) */
+/** 설치 페이지 두 종류: /app = 환자 앱(INFULAB), /app/dashboard = 간호사 대시보드 앱(INFULAB) */
 const KINDS = {
   patient: {
-    file: 'medipole', name: 'MEDIPOLE', icon: '/icons/medipole-192.png', path: '/app',
+    file: 'medipole', name: 'INFULAB', icon: '/icons/medipole-192.png', path: '/app',
     desc: '내 수액 상태를 보고 간호사를 부르는 환자용 앱',
     steps: ['앱을 열고 병동에서 받은 <b>휴대폰 번호와 PIN 6자리</b>로 로그인합니다.',
       '알림 권한을 허용하면 수액이 끝나갈 때와 간호사가 호출을 확인했을 때 알려 줍니다.'],
   },
   nurse: {
-    file: 'infu-dashboard', name: 'INFU RETRO', icon: '/icons/dashboard-192.png', path: '/app/dashboard',
+    file: 'infu-dashboard', name: 'INFULAB', icon: '/icons/dashboard-192.png', path: '/app/dashboard',
     desc: '병동 수액 상태를 실시간으로 보는 간호사용 대시보드 앱',
     steps: ['앱을 열고 <b>사번과 비밀번호</b>로 로그인합니다.',
       '앱은 웹 대시보드와 같은 화면이며, 화면이 바뀌면 앱도 자동으로 최신이 됩니다.'],

@@ -31,7 +31,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
   if (done) return (
     <Modal title="환자 앱 안내" onClose={onClose}>
       <div className="space-y-5">
-        <p className="text-sm text-ink"><b>{done.name}</b> 님 등록을 마쳤습니다. 환자 휴대폰으로 QR을 찍어 MEDIPOLE 앱을 설치하게 해 주세요.</p>
+        <p className="text-sm text-ink"><b>{done.name}</b> 님 등록을 마쳤습니다. 환자 휴대폰으로 QR을 찍어 INFULAB 앱을 설치하게 해 주세요.</p>
         <div className="flex items-center gap-5">
           <AppQr size={144} />
           <dl className="space-y-3 text-sm">

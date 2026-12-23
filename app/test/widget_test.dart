@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:medipole/data/models.dart';
 import 'package:medipole/main.dart';
 import 'package:medipole/ui/screens/home_screen.dart';
+import 'package:medipole/ui/screens/login_screen.dart';
 import 'package:medipole/ui/widgets/call_nurse_button.dart';
 import 'package:medipole/ui/widgets/status_card.dart';
 
@@ -129,6 +130,53 @@ void main() {
       expect(find.text('잔량 0%'), pct == 0 ? findsOneWidget : findsNothing);
       expect(find.text('간호사 확인 필요'), pct == 0 ? findsOneWidget : findsNothing);
     }
+  });
+
+  test('연락처에서 복사한 휴대폰 번호를 국내 번호로 정규화한다', () {
+    for (final phone in [
+      '01012345678',
+      '010-1234-5678',
+      '010 1234 5678',
+      '+82 10 1234 5678',
+      '+82 (0)10-1234-5678',
+    ]) {
+      expect(domesticPhone(phone), '01012345678');
+    }
+    expect(domesticPhone('+82-11-123-4567'), '0111234567');
+    for (final phone in [
+      '',
+      '+1 01012345678',
+      '+82',
+      '01012A345678',
+      '01012345678,01012345678',
+      '010123456789',
+    ]) {
+      expect(domesticPhone(phone), isNull);
+    }
+  });
+
+  testWidgets('INFULAB 전화번호 자동 완성 후 다음 키로 PIN에 이동하고 오류를 바로 수정할 수 있다', (tester) async {
+    appState.ready = true;
+    await tester.pumpWidget(const MediPoleApp());
+    await tester.pumpAndSettle();
+    expect(find.text('INFULAB'), findsOneWidget);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, '+82 10 1234 5678');
+    await tester.testTextInput.receiveAction(TextInputAction.next);
+    await tester.pumpAndSettle();
+    final inputs = tester.widgetList<EditableText>(find.byType(EditableText)).toList();
+    expect(inputs.first.autofillHints, contains(AutofillHints.telephoneNumber));
+    expect(inputs.last.autofillHints, contains(AutofillHints.password));
+    expect(inputs.last.focusNode.hasFocus, isTrue);
+    expect(inputs.last.obscureText, isTrue);
+    await tester.enterText(fields.last, '42');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('10~11자리'), findsNothing);
+    expect(find.text('PIN 숫자 6자리를 입력해 주세요.'), findsOneWidget);
+    await tester.enterText(fields.last, '345678');
+    await tester.pumpAndSettle();
+    expect(find.text('PIN 숫자 6자리를 입력해 주세요.'), findsNothing);
   });
 
   testWidgets('로그인 값은 비어 있고 잘못된 번호와 짧은 PIN은 전송하지 않는다', (tester) async {

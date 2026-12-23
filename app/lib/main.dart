@@ -83,7 +83,7 @@ class MediPoleApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         // 세션 종료 시 계정 시트와 확인창까지 함께 닫는다.
         key: ValueKey(appState.api.patientId),
-        title: 'MEDIPOLE',
+        title: 'INFULAB',
         locale: const Locale('ko', 'KR'),
         supportedLocales: const [Locale('ko', 'KR')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

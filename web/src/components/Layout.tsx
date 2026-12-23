@@ -25,14 +25,14 @@ export default function Layout({ children }: { children: ReactNode }) {
   const [menu, setMenu] = useState(false)
   const canInstall = useCanInstall()
   // PC에서 탭·작업표시줄만 보고도 알 수 있게 미확인 알림 수를 제목에 붙인다
-  useEffect(() => { document.title = open ? `(${open}) INFU RETRO` : 'INFU RETRO 간호사 대시보드' }, [open])
+  useEffect(() => { document.title = open ? `(${open}) INFULAB` : 'INFULAB 간호사 대시보드' }, [open])
 
   const side = (
     <aside className="flex h-full w-60 flex-col bg-navy">
       <div className="flex items-center gap-2.5 border-b border-white/10 px-6 py-5">
         <img src="/icons/dashboard-192.png" alt="" width={36} height={36} className="rounded-lg" />
         <div>
-          <div className="text-sm font-bold tracking-wide text-white">INFU RETRO</div>
+          <div className="text-sm font-bold tracking-wide text-white">INFULAB</div>
           <div className="text-xs text-white/50">스마트 수액 모니터링</div>
         </div>
       </div>
@@ -72,7 +72,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         {/* 상단 바: 모바일 메뉴 · 데모 안내 · 알림음 · 실시간 연결 (모든 페이지 공통) */}
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-4 lg:px-8">
           <button onClick={() => setMenu(true)} className="-ml-2 rounded-lg p-2 hover:bg-canvas lg:hidden" aria-label="메뉴"><Menu size={20} /></button>
-          <span className="text-sm font-bold lg:hidden">INFU RETRO</span>
+          <span className="text-sm font-bold lg:hidden">INFULAB</span>
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>

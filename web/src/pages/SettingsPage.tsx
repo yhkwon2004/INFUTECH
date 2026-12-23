@@ -53,7 +53,7 @@ export default function SettingsPage() {
         <Card>
           <CardTitle>Android 앱 설치</CardTitle>
           <div className="grid gap-4 p-5 sm:grid-cols-2">
-            {[['간호사 대시보드 앱', 'INFU RETRO · 이 화면과 같은 대시보드', '/app/dashboard'], ['환자 앱', 'MEDIPOLE · 환자 휴대폰용', '/app']].map(([t, d, p]) => (
+            {[['간호사 대시보드 앱', 'INFULAB · 이 화면과 같은 대시보드', '/app/dashboard'], ['환자 앱', 'INFULAB · 환자 휴대폰용', '/app']].map(([t, d, p]) => (
               <a key={p} href={p} target="_blank" rel="noreferrer" className="flex items-center gap-4 rounded-lg border border-line p-4 hover:bg-canvas">
                 <AppQr size={96} path={p} />
                 <div><p className="text-sm font-semibold text-ink">{t}</p><p className="mt-1 text-xs text-sub">{d}</p><p className="mt-2 text-xs text-brand">{location.host}{p}</p></div>

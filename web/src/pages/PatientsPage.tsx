@@ -59,7 +59,7 @@ export default function PatientsPage() {
         <Modal title="환자 앱 설치" onClose={() => setQr(false)}>
           <div className="flex items-center gap-5">
             <AppQr size={160} />
-            <p className="text-sm text-sub">환자 휴대폰 카메라로 찍으면 MEDIPOLE 설치 페이지({location.host}/app)가 열립니다. 로그인은 등록한 휴대폰 번호와 PIN으로 합니다.</p>
+            <p className="text-sm text-sub">환자 휴대폰 카메라로 찍으면 INFULAB 설치 페이지({location.host}/app)가 열립니다. 로그인은 등록한 휴대폰 번호와 PIN으로 합니다.</p>
           </div>
         </Modal>
       )}

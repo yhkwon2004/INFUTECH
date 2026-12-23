@@ -16,7 +16,7 @@ class Brand extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            'MEDIPOLE',
+            'INFULAB',
             style: TextStyle(
               color: AppColors.primary,
               fontSize: 16,
@@ -104,7 +104,7 @@ void showAppInfo(BuildContext context) {
                 return OutlinedButton(
                   onPressed: () => showLicensePage(
                     context: context,
-                    applicationName: 'MEDIPOLE',
+                    applicationName: 'INFULAB',
                     applicationVersion: version,
                   ),
                   child: Text('오픈소스 라이선스  $version'),

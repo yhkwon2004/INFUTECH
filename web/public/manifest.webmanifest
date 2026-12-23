@@ -1,6 +1,6 @@
 {
-  "name": "INFU RETRO 간호사 대시보드",
-  "short_name": "INFU RETRO",
+  "name": "INFULAB 간호사 대시보드",
+  "short_name": "INFULAB",
   "description": "병동 수액 모니터링 — 잔량 · 유속 · AI 이상 탐지 알림",
   "lang": "ko",
   "start_url": "/",

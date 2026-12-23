@@ -167,7 +167,7 @@ class AppState extends ChangeNotifier {
       for (final n in next.where((n) => n.type == 'NURSE_CALL')) {
         if (n.status == 'ACKED' && (before[n.id] == 'OPEN' || n.id == _callId)) {
           banner = '간호사가 호출을 확인했어요.';
-          Notify.instance.show('MEDIPOLE', banner!);
+          Notify.instance.show('INFULAB', banner!);
         }
         if (n.id == _callId && n.status != 'OPEN') _callId = null;
       }
@@ -219,7 +219,7 @@ class AppState extends ChangeNotifier {
         'ORANGE' => '수액 상태를 확인해 주세요.',
         _ => null,
       };
-      if (msg != null) Notify.instance.show('MEDIPOLE · 내 수액', msg, urgent: next.color == 'RED');
+      if (msg != null) Notify.instance.show('INFULAB · 내 수액', msg, urgent: next.color == 'RED');
     }
     _lastColor = next.color;
     status = next;

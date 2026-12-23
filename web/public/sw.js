@@ -1,4 +1,4 @@
-// INFU RETRO 대시보드 서비스 워커 — 앱 껍데기(HTML · JS · CSS · 아이콘)만 캐시해 설치형으로 빠르게 연다.
+// INFULAB 대시보드 서비스 워커 — 앱 껍데기(HTML · JS · CSS · 아이콘)만 캐시해 설치형으로 빠르게 연다.
 // 환자 · 알림 데이터(/api)는 절대 캐시하지 않는다 (항상 서버의 최신값).
 const CACHE = 'infu-shell-v2'
 self.addEventListener('install', (e) => { self.skipWaiting() })

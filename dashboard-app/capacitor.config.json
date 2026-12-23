@@ -1,6 +1,6 @@
 {
   "appId": "com.infuretro.dashboard",
-  "appName": "INFU RETRO",
+  "appName": "INFULAB",
   "webDir": "www",
   "server": {
     "url": "https://infutech-dashboard.vercel.app",
