@@ -5,6 +5,8 @@ import { Brand } from './ui'
 import Mobile from './Mobile'
 import Nurse from './Nurse'
 import './style.css'
+import './station.css'
+import './mobile.css'
 
 const path = location.pathname.split('/')[1]
 const role = path === 'mobile' || path === 'guardian' ? path : 'nurse'

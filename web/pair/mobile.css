@@ -1,0 +1,139 @@
+/* 모바일 상단은 현재 환자와 투여 정보, 하단은 호출·공유 조작에 사용한다. */
+.mobile{max-width:480px;margin:auto;min-height:100dvh;display:flex;flex-direction:column;font-size:14px;background:var(--canvas)}
+.mobile header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px 20px;background:white;border-bottom:1px solid var(--line)}
+.mobile .brand{color:var(--navy);font-size:16px}
+.mobile .brand img{width:32px;height:32px}
+.mobile header>.cluster:last-child{gap:0}
+.mobile main{flex:1;padding:24px 20px 12px}
+.mobileTitle{gap:8px;flex-wrap:wrap}
+.identity{font-size:1em;font-weight:400;margin:8px 0 20px;color:var(--sub);gap:8px}
+.sep{background:var(--line);width:1px;height:12px;margin-inline:4px}
+.hero,.intro{background:var(--navy);position:relative;overflow:hidden;color:white;border:0;border-radius:12px}
+.hero{padding:20px 20px 0}
+.hero h2{font-size:1.15em;font-weight:600}
+.hero .badge{color:white;font-size:1em;font-weight:400}
+.heroVisual{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0 16px;min-height:192px}
+.amount{display:grid;gap:8px;flex:1;min-width:0}
+.amount>span,.amount>div{color:var(--line);font-size:1em}
+.amount strong{font-size:56px;letter-spacing:-.04em;line-height:1.08}
+.amount small{font-size:24px;font-weight:400;margin-left:4px}
+.amount>div b{color:white;font-weight:600}
+.amount>div span{margin:0 4px;color:var(--off)}
+.levelTrack{display:block;background:#ffffff30;height:4px;max-width:160px;margin-top:8px;border-radius:1px}
+.levelTrack>span{height:100%;display:block;background:var(--soft);border-radius:inherit}
+.bagSpot{display:grid;place-items:center;width:40%;position:relative;flex:none;max-width:140px}
+.bagSpot .iv{width:80%;max-width:104px}
+.bagSpot .iv.unknown>svg+svg{color:white}
+.metrics{display:grid;grid-template-columns:1fr 1fr;padding:20px 0;border-top:1px solid #ffffff36}
+.metrics>div{display:grid;gap:8px}
+.metrics>div+div{padding-left:20px;border-left:1px solid #ffffff36}
+.metrics span{color:var(--line);font-weight:400}
+.metrics strong{font-size:1.43em;line-height:1.2;letter-spacing:-.02em}
+.metrics small{font-size:.7em;font-weight:400;color:var(--line)}
+.noReading{display:grid;gap:8px}
+.noReading b{font-size:1.15em}
+.noReading p{color:var(--line);line-height:1.6}
+.notice{color:var(--ink);background:white;border-left:4px solid var(--navy);display:flex;align-items:center;gap:8px;padding:12px;font-weight:600;margin-bottom:12px}
+.compact{margin-top:16px;padding:0 20px}
+.compact+.btn{margin-top:16px}
+.mobileRow{display:flex;align-items:center;gap:16px;padding:16px 0;text-align:left;width:100%;min-height:80px}
+.mobileRow+.mobileRow{border-top:1px solid var(--line)}
+.mobileRow>:nth-child(2){flex:1;display:grid;gap:4px}
+.mobileRow>:nth-child(2)>:last-child{color:var(--sub);font-size:1em;line-height:1.45}
+.mobileRow b{font-weight:600;font-size:1.14em}
+.mobileRow>svg{color:var(--sub)}
+.mobileRow svg{width:20px;height:20px}
+button.mobileRow:hover b{color:var(--brand)}
+.mobileRow .tile{color:var(--navy)}
+.mobileRow .tile.pending{color:var(--brand)}
+.mobileRow .tile.ok{color:var(--navy)}
+.safety{margin:16px 0 8px;text-align:center;font-size:.93em;line-height:1.6}
+.mobile footer{background:white;padding:12px 20px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.mobile footer p{font-size:.93em;color:var(--sub);text-align:center;margin-bottom:8px}
+.mobile footer .btn{min-height:56px;font-weight:600;font-size:1.15em}
+
+/* 여섯 자리 표시는 하나의 입력란에 연결해 붙여넣기와 자동완성을 유지한다. */
+.mobile:has(.connect){background:white}
+.mobile:has(.connect) main{padding-top:16px;display:flex}
+.connect{display:flex;flex-direction:column;flex:1;min-width:0}
+.intro{display:grid;align-items:center;grid-template-columns:1fr 32%;padding:28px 20px 28px 24px;gap:12px;isolation:isolate}
+.introText{display:grid;gap:12px}
+.introText p{color:var(--line);line-height:1.6}
+.introText h1{letter-spacing:-.045em}
+.introText .cluster{font-size:1em;gap:8px}
+.drawing{position:relative;display:grid;place-items:center}
+.drawing::before{content:'';position:absolute;inset:-64px -48px;z-index:-1;background:
+  linear-gradient(90deg,#ffffff14 1px,transparent 1px) center/20px 20px,
+  linear-gradient(#ffffff14 1px,transparent 1px) center/20px 20px;
+  mask-image:linear-gradient(to right,transparent,black 55%)}
+.drawing .iv{width:84%;max-width:100px;opacity:.85}
+.pairForm{margin-top:36px;display:grid;gap:12px}
+.pairForm label{font-size:1.15em;font-weight:600}
+.pairForm .line span{font-size:.93em;color:var(--sub)}
+.digitField{position:relative}
+.digitField input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:text;font-size:16px}
+.digits{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;pointer-events:none}
+.digits span{display:grid;place-items:center;min-height:60px;background:var(--canvas);border:1px solid var(--line);border-radius:8px;font-weight:600;font-size:24px}
+.digits span:empty::after{content:'';width:12px;height:1px;background:var(--off)}
+.digitField:focus-within .next{background:white;border-color:var(--brand);box-shadow:0 0 0 2px var(--soft)}
+.digitField input[aria-invalid=true]+.digits span:empty{border-color:var(--danger)}
+.pairForm .invalid{color:var(--danger)}
+.trust,.helper{display:flex;gap:8px;align-items:center;font-size:1em;color:var(--sub)}
+.helper{margin-top:24px;min-height:48px;justify-content:center;color:var(--navy);font-weight:600}
+.pairForm .btn{margin-top:16px}
+.demoStart{margin:12px 0 0}
+.connect .safety{margin-top:auto;padding:24px 0 12px;font-size:.86em}
+.large{font-size:18px}
+.large .live,.large .badge,.large .hint{font-size:16px}
+.large .hero>.line{flex-wrap:wrap}
+.large .mobileTitle h1{font-size:28px}
+.large .metrics>div+div{padding-left:12px}
+.large .metrics strong{font-size:1.2em}
+.large .modalTitle h2{font-size:22px}
+.large .btn{font-size:18px}
+@media(min-width:520px){
+  body:has(.mobile){background:var(--line)}
+  .mobile{box-shadow:0 4px 16px #0f1b330a}
+}
+@media(max-height:850px) {
+  .mobile main{padding-top:20px;padding-bottom:4px}
+  .mobile .identity{margin-bottom:16px}
+  .mobile .heroVisual{padding:8px 0 12px;min-height:164px}
+  .mobile .bagSpot .iv{max-width:92px}
+  .mobile .metrics{padding:16px 0}
+}
+@media(max-height:780px) {
+  .mobile header{padding-block:calc(8px + env(safe-area-inset-top)) 8px}
+  .mobile main{padding-top:16px}
+  .mobile .heroVisual{min-height:144px}
+  .mobile .bagSpot .iv{max-width:80px}
+  .mobileRow{min-height:72px;padding-block:12px}
+  .mobile .safety{margin-top:12px}
+  .pairForm{margin-top:24px}
+  .intro{padding:20px}
+  .helper{margin-top:12px}
+}
+@media(max-width:370px){
+  .mobile main{padding-inline:12px}
+  .mobile header{padding-inline:12px}
+  .hero,.compact{padding-inline:16px}
+  .amount strong{font-size:48px}
+  .intro{padding:16px}
+  .introText h1{font-size:20px}
+  .digits{gap:4px}
+  .digits span{min-height:52px}
+  .mobile .metrics>div+div{padding-left:8px}
+}
+@media(min-height:521px){
+  .mobile:has(footer){height:100dvh}
+  .mobile:has(footer) main{overflow-y:auto;overscroll-behavior:contain}
+}
+@media(max-height:670px){
+  .mobile:has(.notice) .identity{margin-bottom:8px}
+  .mobile:has(.notice) .notice{font-size:1em;margin-bottom:8px;padding-block:8px}
+  .mobile:has(.notice) .hero{padding-top:12px}
+  .mobile:has(.notice) .heroVisual{min-height:108px}
+  .mobile:has(.notice) .metrics{padding-block:12px}
+  .mobile:has(.notice) .bagSpot .iv{max-width:68px}
+}
+@media(forced-colors:active){.digitField input{opacity:1}.digits{visibility:hidden}}

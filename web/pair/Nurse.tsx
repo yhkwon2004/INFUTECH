@@ -1,35 +1,19 @@
 import { useEffect, useState } from 'react'
 import {
-  AlertTriangle, ArrowRight, BellRing, Bell, Check, CheckCheck, ChevronRight, CirclePause, CirclePlay,
+  AlertTriangle, ArrowUpRight, BellRing, Bell, Check, CheckCheck, ChevronRight, CirclePause, CirclePlay,
   Clock3, Droplets, Eye, EyeOff, History, Hospital, LayoutGrid, List, MonitorSmartphone, QrCode, RefreshCw, RotateCcw,
-  Search, Settings, Smartphone, Users, WifiOff, X
+  Search, Settings, WifiOff, X
 } from 'lucide-react'
-import { amount, eta, percentText, time, tone, type Bed, type Issued, type Tone } from './model'
+import { amount, eta, findAlerts, percentage, percentText, priorityBeds, remainingTime, time, tone, waitLabel, type Bed, type Issued, type Tone } from './model'
 import type { Channel } from './session'
-import { Badge, Bag, Brand, Modal } from './ui'
+import { Bag } from './InfusionBag'
+import { Badge, Brand, CriticalMark, Modal } from './ui'
 
-const tabs: {id: Tone|'all', text:string}[] = [
-  {id:'all',text:'전체'}, {id:'ok',text:'정상'}, {id:'warn',text:'주의'},
-  {id:'danger',text:'위험'}, {id:'off',text:'미연결·중지'},
+type Filter = Tone|'all'|'priority'|'calls'
+const tabs: {id:Filter, text:string}[] = [
+  {id:'all',text:'전체'}, {id:'priority',text:'우선 확인'}, {id:'calls',text:'호출'},
+  {id:'danger',text:'위험'}, {id:'warn',text:'주의'}, {id:'off',text:'미연결·중지'}, {id:'ok',text:'정상'},
 ]
-type EventItem = {bed:Bed, kind:'pending'|'acked'|'danger'|'warn'|'offline'}
-function findAlerts(beds:Bed[], history:boolean) {
-  const items: EventItem[] = []
-  for (const bed of beds) {
-    if (bed.call?.status === 'OPEN') items.push({kind:'pending',bed})
-    if (history) {
-      if (bed.call?.status === 'ACKED') items.push({kind:'acked',bed})
-    } else {
-      const t = tone(bed)
-      if (t === 'danger' || t === 'warn') items.push({bed,kind:t})
-      if (bed.status === 'OFFLINE') items.push({bed,kind:'offline'})
-    }
-  }
-  const priority = { pending:0, danger:1, offline:2, warn:3, acked:4 }
-  return items.sort((a,b) => priority[a.kind]-priority[b.kind] ||
-    (a.kind === 'pending' || a.kind === 'acked' ? (b.bed.call?.createdAt ?? 0)-(a.bed.call?.createdAt ?? 0)
-      : (a.bed.etaAt ?? 0)-(b.bed.etaAt ?? 0)))
-}
 // 코드와 침상 정보는 QR, URL 및 외부 서비스에 전달하지 않는다.
 function PatientInvite({issued}:{issued:Issued}) {
   const [qr, setQr] = useState('')
@@ -49,12 +33,14 @@ function PatientInvite({issued}:{issued:Issued}) {
   </div>
 }
 
-// 화면을 가린 뒤에도 같은 탭에서 선택한 이름 숨김을 유지한다.
+// 화면을 가린 뒤 같은 탭에서 표시 옵션만 복원한다. 침상, 검색어, 발급 코드는 보관하지 않는다.
 let privacyMode = false
+let lastView:'grid'|'rows' = 'grid'
+let lastFilter:Filter = new URLSearchParams(location.search).get('view')==='priority' ? 'priority' : 'all'
 export default function Nurse({channel}: {channel:Channel}) {
   const {state:{beds,now,activeInvites}, busy, act, sync} = channel
-  const [view, setView] = useState<'grid'|'rows'>('grid')
-  const [filter, setFilter] = useState<Tone|'all'>('all')
+  const [view, setView] = useState<'grid'|'rows'>(lastView)
+  const [filter, setFilter] = useState<Filter>(lastFilter)
   const [query, setQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [hideNames, updateHidden] = useState(privacyMode)
@@ -69,10 +55,21 @@ export default function Nurse({channel}: {channel:Channel}) {
   const [refreshing, setRefreshing] = useState(false)
   const [flash, setFlash] = useState('')
   const selected = beds.find(b=> b.id===dialog)
-  const visible = beds.filter(b => (filter === 'all' || tone(b) === filter) &&
-    (b.id.replace('-','').includes(query.trim().replace('-','')) || (!hideNames && b.name.includes(query.trim()))))
-  const alerts = findAlerts(beds,history)
-  const pending = beds.filter(b => b.call?.status === 'OPEN').length
+  const queue = findAlerts(beds)
+  const alerts = history ? findAlerts(beds,true) : queue
+  const urgent = priorityBeds(queue)
+  const calls = queue.filter(item=>item.kind==='pending').map(item=>item.bed)
+  const group = (id:Filter) => id==='all' ? beds : id==='priority' ? urgent :
+    id==='calls' ? calls : beds.filter(b=>tone(b)===id)
+  const pending = calls.length
+  const focus = filter==='priority' || filter==='calls' || filter==='danger'
+  const visible = group(filter).filter(b=>b.id.replace('-','').includes(query.trim().replace('-','')) ||
+    (!hideNames && b.name.includes(query.trim())))
+  const switchFilter = (id:Filter) => {
+    lastFilter = id
+    setFilter(id)
+    if (id==='priority' || id==='calls') setHistory(false)
+  }
   const open = (id: string) => {setDialog(id); setFlash(''); setIssued(null)}
   const issue = async (id: string) => {
     const result = await act({type:'issue', id})
@@ -97,8 +94,10 @@ export default function Nurse({channel}: {channel:Channel}) {
         <div className="cluster"><Brand/><span className="rule"/><strong className="station">간호 스테이션</strong><span className="demo">체험</span></div>
         <div className="cluster toolbar">
           {pending > 0 && <button className="goCalls" onClick={()=>{
-            setHistory(false)
-            document.getElementById('alerts')?.focus()
+            setShowSearch(false)
+            setQuery('')
+            switchFilter('calls')
+            window.scrollTo({top:0})
           }}><BellRing size={16}/>호출 {pending}건</button>}
           <span className="live"><i/>연결됨</span>
           <time>{time(now,true)}</time>
@@ -111,10 +110,10 @@ export default function Nurse({channel}: {channel:Channel}) {
     </header>
     <main className="frame">
       <div className="line headline">
-        <div className="cluster"><h1>3A 병동 현황</h1><span className="occupancy"><Users size={16}/> {beds.length}명</span></div>
+        <div className="cluster"><h1>3A 병동 현황</h1><span className="occupancy">입원 환자 {beds.length}명</span></div>
         <div className="cluster">
-          <button className="btn primary linkMobile" onClick={()=>open('link')}><QrCode size={18}/>환자 연결</button>
-          <a className="btn linkMobile"  href="/mobile/" target="_blank" rel="noopener noreferrer"><Smartphone size={18}/> 환자 화면 <ArrowRight size={16}/></a>
+          <a className="btn linkMobile" href="/mobile/" target="_blank" rel="noopener noreferrer">환자 화면 <ArrowUpRight size={16}/></a>
+          <button className="btn linkMobile" onClick={()=>open('link')}><QrCode size={18}/>환자 연결</button>
           <button className="iconBtn boxBtn" title="최신 상태 불러오기" onClick={refresh}><RefreshCw className={refreshing?'spin':''}/></button>
         </div>
       </div>
@@ -126,33 +125,43 @@ export default function Nurse({channel}: {channel:Channel}) {
                onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){setQuery('');setShowSearch(false)}}}/>
             </div> : <div className="cluster tabstrip">
               {tabs.map(({id,text})=>
-                <button key={id} className={'tab '+id} aria-pressed={id===filter} onClick={()=>setFilter(id)}>
-                  {id!=='all' && <i className="dot"/>}{text} <b>{id==='all'? beds.length : beds.filter(b=>tone(b)===id).length}</b>
+                <button key={id} className={'tab '+id} aria-pressed={id===filter} onClick={()=>switchFilter(id)}>
+                  {id==='priority' && <AlertTriangle size={16}/>}{text} <b>{group(id).length}</b>
                 </button>)}
             </div>}
             <div className="cluster viewControls">
-              <button className="iconBtn" onClick={()=>{setShowSearch(!showSearch);setQuery('')}} title={showSearch?'검색 닫기':'침상 검색'}>{showSearch?<X/>:<Search/>}</button>
-              <button className="iconBtn" title={view==='grid'?'목록으로 보기':'카드로 보기'} onClick={()=>setView(view==='grid'?'rows':'grid')}>{icon}</button>
+              <button className="iconBtn" onClick={()=>{setShowSearch(!showSearch);setQuery('');switchFilter('all')}} title={showSearch?'검색 닫기':'침상 검색'}>{showSearch?<X/>:<Search/>}</button>
+              <button className="iconBtn" title={view==='grid'?'목록으로 보기':'카드로 보기'} onClick={()=>{lastView = view==='grid'?'rows':'grid';setView(lastView)}}>{icon}</button>
             </div>
           </div>
-          {!visible.length && <div className="card empty">해당하는 침상이 없습니다.<button className="btn" onClick={()=>{setQuery('');setShowSearch(false);setFilter('all')}}>전체 보기</button></div>}
-          <div className={'beds '+view}>
+          {!visible.length && <div className="card empty">해당하는 침상이 없습니다.<button className="btn" onClick={()=>{setQuery('');setShowSearch(false);switchFilter('all')}}>전체 보기</button></div>}
+          <div className={'beds '+view+(focus?' focusBeds':'')}>
+            {view==='rows' && visible.length>0 && <div className="columns" aria-hidden="true">
+              <span>침상</span><span>상태</span><span>{hideNames?'호출':'환자'}</span>
+              <span className="drug">수액</span><span>잔량 / 총 용량</span><span>종료 예상</span>
+            </div>}
             {visible.map(b => {
-              const measured = b.remainingMl != null
+              const measured = percentage(b) != null
               const calling = b.call?.status === 'OPEN'
+              const countdown = focus ? remainingTime(b,now) : null
               return <button key={b.id} className={'card bed '+(calling?'calling ':'')+tone(b)} onClick={()=>open(b.id)}>
                 <span className="bedHeader line"><strong>{b.id}</strong><Badge bed={b}/></span>
-                <span className="name cluster">{!hideNames && <b>{b.name}</b>}{calling && <span className="callFlag"><BellRing size={14}/> 호출</span>}</span>
+                <span className="name cluster">{!hideNames && <b>{b.name}</b>}{calling && <span className="callFlag"><BellRing size={14}/>{focus && b.call && view==='grid' ? '호출 · '+waitLabel(b.call.createdAt,now) : '호출'}</span>}</span>
                 <span className="visual cluster">
-                  <Bag bed={b}/>
                   <span className="numbers">
                     {measured ? <><strong>{percentText(b)}<small>%</small></strong>
                       <span>{amount(b.remainingMl)} <span className="unit">/ {amount(b.volumeMl)} mL</span></span></> :
                       <><strong>—</strong><span>{b.status==='PAUSED'?'투여 중지':'측정값 없음'}</span></>}
                   </span>
+                  <Bag bed={b}/>
                 </span>
                 <span className="drug">{b.drug}</span>
-                <span className="bedFoot line"><span className="cluster"><Clock3 size={16}/> 종료 예상</span><b>{eta(b,now)}</b></span>
+                <span className="bedFoot line">
+                  <span className="cluster"><Clock3 size={16}/>
+                    {countdown && view==='grid' ? (countdown==='1분 이내' ? countdown : '약 '+countdown+' 남음') : '종료 예상'}
+                  </span>
+                  <b>{eta(b,now)}</b>
+                </span>
                 <ChevronRight className="rowArrow" size={16}/>
               </button>
             })}
@@ -169,16 +178,19 @@ export default function Nurse({channel}: {channel:Channel}) {
           <div className="events">
             {alerts.map(({bed:b,kind})=>{
               const call = kind==='pending' || kind==='acked'
-              const Icon = kind==='offline' ? WifiOff : kind==='acked' ? CheckCheck : call ? BellRing : kind==='danger'? AlertTriangle : Droplets
-              const copy = kind==='offline'?'폴대 연결 끊김':kind==='pending'?'간호사 호출':kind==='acked'?'호출 확인 완료':'잔량 '+percentText(b)+'%'
+              const Icon = kind==='offline' ? WifiOff : kind==='acked' ? CheckCheck : call ? BellRing : kind==='danger'? CriticalMark : Droplets
+              const copy = kind==='offline'?'폴대 연결 끊김':kind==='pending'?'간호사 호출':kind==='acked'?'호출 확인 완료':
+                b.remainingMl===0 ? '수액 소진' : (kind==='danger'?'위험':'주의')+' · 잔량 '+percentText(b)+'%'
+              const left = !call && remainingTime(b,now)
               return <div key={b.id+kind} className={'event '+kind}>
                 <button className="eventRow" onClick={()=>open(b.id)}>
-                  <span className="tile"><Icon size={19}/></span>
+                  <span className="tile"><Icon size={20}/></span>
                   <span className="eventText">
                     <span className="cluster"><b>{b.id}</b>{!hideNames && <span>{b.name}</span>}</span>
                     <span>{copy}{call&&b.call&&b.call.count>1?' · '+b.call.count+'회':''}</span>
                   </span>
-                  {call && b.call ? <time>{time(b.call.ackedAt??b.call.createdAt)}</time>:<ChevronRight className="sub" size={16}/>}
+                  {call && b.call ? <time title={time(b.call.ackedAt??b.call.createdAt)}>{kind==='pending'?waitLabel(b.call.createdAt,now):time(b.call.ackedAt??b.call.createdAt)}</time>:
+                    left ? <span className="eventEta" aria-label={'종료까지 약 '+left} title={'종료 예상 '+eta(b,now)}>{left==='1분 이내' ? left : left+' 후'}</span> : <ChevronRight className="sub" size={16}/>}
                 </button>
                 {kind==='pending' && <button className="btn primary ack" disabled={busy} onClick={()=>ack(b)}
                  aria-label={b.id+' 호출 확인'}><Check size={17}/> 호출 확인</button>}
@@ -224,6 +236,8 @@ export default function Nurse({channel}: {channel:Channel}) {
     {dialog==='settings' && <Modal close={close} title="체험 설정">
       <div className="callBox"><MonitorSmartphone size={22}/><b>침상 선택 후 환자 연결 코드를 발급하세요.</b></div>
       <p className="hint">체험용 가상 병동입니다. 모든 시각은 한국 시간이며, 공유 중인 보호자는 지정 환자의 일부 정보만 볼 수 있습니다.</p>
+      <p className="hint">우선 확인은 위험, 미확인 호출, 연결 끊김, 주의 순으로 침상을 정렬합니다. 호출은 오래 대기한 순서로 표시합니다. 이 순서는 임상적 중증도 판정에 사용하지 마세요.</p>
+      <p className="hint">액체 색은 잔량 비율을 나타냅니다. 파랑은 30% 이상, 주황은 10% 이상 30% 미만, 빨강은 10% 미만입니다. 미측정 상태에서는 액면을 숨깁니다.</p>
       <button className="btn wide" onClick={()=>setHideNames(!hideNames)}>{hideNames?<Eye/>:<EyeOff/>}{hideNames?'이름 표시':'이름 가리기'}</button>
       <button className="btn wide" onClick={()=>open('reset')}><RotateCcw/>체험 데이터 초기화</button>
     </Modal>}

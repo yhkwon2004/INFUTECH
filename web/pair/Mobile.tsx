@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { AlarmClock, BedDouble, BellRing, CheckCheck, ChevronRight, Clock3, Droplets, Hourglass, Info,
-  Unlink, PauseCircle, ShieldCheck, Type, Users, WifiOff } from 'lucide-react'
-import { amount, eta, locationText, percentage, percentText, time, tone } from './model'
+  Unlink, PauseCircle, ShieldCheck, TriangleAlert, Type, Users, WifiOff } from 'lucide-react'
+import { amount, eta, locationText, percentage, percentText, remainingTime, time, tone } from './model'
 import type { Channel } from './session'
 import { Connect } from './Connect'
-import { Badge, Bag, Brand, Modal } from './ui'
+import { Bag } from './InfusionBag'
+import { Badge, Brand, Modal } from './ui'
 
 let largeText = false
 
@@ -17,8 +18,7 @@ export default function Mobile({channel}:{channel:Channel}) {
   const waiting = b?.call?.status === 'OPEN'
   const remaining = b && percentage(b)
   const close = () => { if(!busy) show('') }
-  const minutes = b?.etaAt && b.etaAt>now && remaining ? Math.ceil((b.etaAt-now)/60000) : null
-  const left = minutes ? (minutes>=60?Math.floor(minutes/60)+'시간 ':'') + (minutes%60?minutes%60+'분':'') : null
+  const left = b && remainingTime(b,now)
   return <div className={'mobile'+(large?' large':'')}>
     <header className="line">
       <div className="cluster"><Brand/><span className="demo">체험</span></div>
@@ -34,19 +34,24 @@ export default function Mobile({channel}:{channel:Channel}) {
           <span className="live"><i/>{time(now,true)} 갱신</span>
         </div>
         <p className="cluster identity"><BedDouble size={18}/>{locationText(b.id)}{!guardian && <><span className="sep"/>{b.name} 님</>}</p>
+        {remaining!==null && remaining<30 && <p className="notice" role="alert">
+          <TriangleAlert size={18}/>{guardian ? '잔량이 적습니다. 의료진의 확인이 필요합니다.' :
+            remaining===0 ? '수액이 소진되었습니다. 간호사를 호출해 주세요.' : '잔량이 적습니다. 간호사에게 알려 주세요.'}
+        </p>}
         <section className={'card hero '+tone(b)}>
           <div className="line"><h2>{guardian?'수액 상태':b.drug}</h2><Badge bed={b} mobile/></div>
           <div className="heroVisual">
             {remaining != null ? <div className="amount">
               <span>남은 수액</span>
               <strong>{percentText(b)}<small>%</small></strong>
-              <div><b>{amount(b.remainingMl)}</b> / {amount(b.volumeMl)} mL</div>
+              <div><b>{amount(b.remainingMl)}</b> <span>/</span> {amount(b.volumeMl)} mL</div>
+              <span className="levelTrack" aria-hidden="true"><span style={{width:remaining+'%'}}/></span>
             </div>: <div className="noReading">
               {b.status==='PAUSED' ? <PauseCircle/> : <WifiOff/>}
-              <b>{b.status==='PAUSED'?'투여가 일시 중지됐어요':'폴대와 연결이 끊겼어요'}</b>
-              <p>잔량과 종료 예상은 측정이 재개되면 표시돼요.</p>
+              <b>{b.status==='PAUSED'?'투여 일시 중지':'폴대 연결 끊김'}</b>
+              <p>측정 재개 후 잔량과 종료 예상을 표시합니다.</p>
             </div>}
-            <div className="bagSpot"><Bag hero bed={b}/></div>
+            <div className="bagSpot"><Bag hero bed={b} inverse/></div>
           </div>
           <div className="metrics">
             <div><span className="cluster"><Clock3 size={17}/> 종료 예상</span><strong>{eta(b,now)}</strong></div>
@@ -56,32 +61,29 @@ export default function Mobile({channel}:{channel:Channel}) {
               <strong>{b.flowMlh??'—'}{b.flowMlh!=null && <small> mL/h</small>}</strong></div>}
           </div>
         </section>
-        {remaining!==null && remaining<30 && <p className={'notice '+tone(b)} role="alert">
-          {guardian ? '잔량이 적어요. 의료진의 확인이 필요해요.' : '수액이 얼마 남지 않았어요. 간호사에게 알려 주세요.'}
-        </p>}
         <section className="card compact">
           <div className="mobileRow" role="status">
             <span className={'tile '+(waiting?'pending':b.call?'ok':'calm')}>
               {waiting?<Hourglass/>:b.call?<CheckCheck/>:<BellRing/>}
             </span>
             <div>
-              <b>{waiting?'간호사 확인 대기 중':b.call?'간호사가 호출을 확인했어요':'간호사 호출 내역'}</b>
+              <b>{waiting?'간호사 확인 대기 중':b.call?'간호사가 호출을 확인했습니다':'간호사 호출 내역'}</b>
               <p>{b.call?time(b.call.createdAt)+' 접수'+(b.call.count>1?' · '+b.call.count+'회':'')+
-                (b.call.ackedAt?' · '+time(b.call.ackedAt)+' 확인':''):'대기 중인 호출이 없어요.'}</p>
+                (b.call.ackedAt?' · '+time(b.call.ackedAt)+' 확인':''):'대기 중인 호출이 없습니다.'}</p>
             </div>
           </div>
           {guardian ? <div className="mobileRow"><span className="tile calm"><ShieldCheck/></span>
-            <div><b>읽기 전용</b><p>{sharedUntil && time(sharedUntil)}에 공유가 종료돼요.</p></div>
+            <div><b>읽기 전용</b><p>{sharedUntil && time(sharedUntil)}에 공유가 종료됩니다.</p></div>
           </div> : <button className="mobileRow" onClick={()=>show('share')}>
             <span className="tile calm"><Users/></span>
             <span><b>보호자 공유</b>
-              <span>{pairingCode ? '연결 코드 확인하기' : sharedUntil ? time(sharedUntil)+'까지 공유 중' : '꺼짐 · 1시간 동안 공유할 수 있어요.'}</span>
+              <span>{pairingCode ? '연결 코드 확인하기' : sharedUntil ? time(sharedUntil)+'까지 공유 중' : '꺼짐 · 동의 후 1시간 공유'}</span>
             </span>
             <ChevronRight size={20}/>
           </button>}
         </section>
         {guardian && <button className="btn wide" onClick={()=>show('unlink')}><Unlink size={18}/>보호자 조회 종료</button>}
-        <p className="safety">표시된 수치와 시간은 실제와 다를 수 있어요.<br/>수액 속도는 직접 조절하지 마세요.</p>
+        <p className="safety">표시된 수치와 시간은 실제와 다를 수 있습니다.<br/>수액 속도는 직접 조절하지 마세요.</p>
       </>}
     </main>
     {!guardian && b && <footer>
@@ -97,11 +99,11 @@ export default function Mobile({channel}:{channel:Channel}) {
       </div>
     </Modal>}
     {modal==='share' && !guardian && <Modal close={close} title="보호자 공유">
-      <div className="callBox"><ShieldCheck size={21}/><b>{pairingCode ? '보호자에게 이 코드를 알려 주세요.' : sharedUntil ? time(sharedUntil)+'까지 공유 중' : '공유가 꺼져 있어요.'}</b></div>
+      <div className="callBox"><ShieldCheck size={21}/><b>{pairingCode ? '보호자에게 이 코드를 알려 주세요.' : sharedUntil ? time(sharedUntil)+'까지 공유 중' : '공유가 꺼져 있습니다.'}</b></div>
       {pairingCode && <><div className="code" data-testid="pair-code">{pairingCode}</div>
         <p className="codeNote">{pairingExpiresAt && time(pairingExpiresAt,true)}까지 한 번만 사용 가능</p></>}
-      <p className="hint">보호자 화면에 침상 번호, 수액 상태와 용량, 종료 예상, 마지막 간호사 호출 기록이 표시돼요. 이름과 약품명, 측정 속도는 보내지 않아요.</p>
-      <p className="hint">코드를 입력한 보호자 한 명만 볼 수 있어요. 연결 후 1시간 뒤 종료되며 언제든 끌 수 있어요.</p>
+      <p className="hint">보호자 화면에 침상 번호, 수액 상태와 용량, 종료 예상, 마지막 간호사 호출 기록이 표시됩니다. 이름과 약품명, 측정 속도는 보내지 않습니다.</p>
+      <p className="hint">코드를 입력한 보호자 한 명만 조회할 수 있습니다. 연결 후 1시간 뒤 종료되며 언제든 중단할 수 있습니다.</p>
       {pairingCode && <a className="btn wide" href="/guardian/" target="_blank" rel="noopener noreferrer">보호자 화면 열기 <ChevronRight size={16}/></a>}
       <button className={'btn wide '+(sharedUntil?'':'primary')} disabled={busy}
         onClick={async()=>{if(await act({type:'share',enabled:!sharedUntil})&&sharedUntil)show('')}}>
@@ -109,14 +111,14 @@ export default function Mobile({channel}:{channel:Channel}) {
       </button>
     </Modal>}
     {modal==='unlink' && <Modal close={close} title={guardian?'보호자 조회를 종료할까요?':'내 정보 연결을 해제할까요?'}>
-      <p className="hint">이 기기에서 수액 정보가 사라지고 보호자 공유가 종료돼요. {guardian?'다시 연결하려면 환자의 새 동의가 필요해요.':'병동의 호출 기록은 유지돼요.'}</p>
+      <p className="hint">이 기기에서 수액 정보가 사라지고 보호자 공유가 종료됩니다. {guardian?'다시 연결하려면 환자의 새 동의가 필요합니다.':'병동의 호출 기록은 유지됩니다.'}</p>
       <div className="actions"><button className="btn" onClick={close}>취소</button>
         <button className="btn primary" disabled={busy} onClick={async()=>{if(await act({type:guardian?'leave':'unlink'})) show('')}}>연결 해제</button></div>
     </Modal>}
     {modal==='info' && <Modal close={close} title="이용 안내">
       <p className="hint">INFULAB {guardian?'보호자용':'환자용'} 체험 화면입니다. 가상 환자의 수액 상태만 표시하며 실제 병동에 호출을 보내지 않습니다.</p>
-      <p className="hint">시각은 한국 표준시이며, 종료 시간은 투여 속도에 따라 달라져요. 진료나 응급 상황에서는 의료진에게 직접 알려 주세요.</p>
-      <p className="hint">브라우저가 연결을 위해 임시 세션 쿠키를 사용해요. 조회한 수액 상태는 브라우저에 별도로 저장하지 않아요.</p>
+      <p className="hint">시각은 한국 표준시이며, 종료 시간은 투여 속도에 따라 달라집니다. 진료나 응급 상황에서는 의료진에게 직접 알려 주세요.</p>
+      <p className="hint">브라우저가 연결을 위해 임시 세션 쿠키를 사용합니다. 조회한 수액 상태는 브라우저에 별도로 저장하지 않습니다.</p>
       {b && <button className="btn wide" onClick={()=>show('unlink')}><Unlink size={18}/>{guardian?'보호자 조회 종료':'내 정보 연결 해제'}</button>}
       <button className="btn wide primary" onClick={close}>확인</button>
     </Modal>}

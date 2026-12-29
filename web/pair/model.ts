@@ -47,6 +47,7 @@ export function tone(b: Bed): Tone {
   return p == null ? 'off' : p < 10 ? 'danger' : p < 30 ? 'warn' : 'ok'
 }
 export function statusText(b: Bed) {
+  if (percentage(b) === 0) return '소진'
   return b.status === 'PAUSED' ? '일시 중지' : b.status === 'RUNNING' && percentage(b) === null ? '측정 대기' : label[tone(b)]
 }
 export function percentText(b: Bed) {
@@ -76,4 +77,51 @@ export function eta(b: Bed, now: number) {
 export function locationText(id: string) {
   const [room, unit] = id.split('-')
   return room+'호 · '+unit+'번 침상'
+}
+
+type Alert = { bed:Bed, kind:'pending'|'acked'|'danger'|'warn'|'offline' }
+
+// 체험용 표시 순서. 기본 침상 배열은 바꾸지 않고, 같은 종류의 미확인 호출은 오래된 순으로 둔다.
+export function findAlerts(beds:Bed[], history=false):Alert[] {
+  const items:Alert[] = []
+  for (const bed of beds) {
+    if (bed.call?.status === 'OPEN') items.push({kind:'pending',bed})
+    if (history) {
+      if (bed.call?.status === 'ACKED') items.push({kind:'acked',bed})
+    } else {
+      const status = tone(bed)
+      if (status === 'danger' || status === 'warn') items.push({bed,kind:status})
+      if (bed.status === 'OFFLINE') items.push({bed,kind:'offline'})
+    }
+  }
+  const priority = {danger:0,pending:1,offline:2,warn:3,acked:4}
+  const sortTime = ({bed,kind}:Alert) => {
+    if (kind === 'pending') return bed.call?.createdAt ?? 0
+    if (kind === 'acked') return -(bed.call?.ackedAt ?? 0)
+    return bed.etaAt ?? 0
+  }
+  return items.sort((a,b)=>priority[a.kind]-priority[b.kind] || sortTime(a)-sortTime(b) ||
+    a.bed.id.localeCompare(b.bed.id))
+}
+
+// 같은 침상에 호출과 잔량 경고가 함께 있어도 우선 확인 목록에는 한 번만 표시한다.
+export function priorityBeds(alerts:Alert[]) {
+  return [...new Map(alerts.map(a=>[a.bed.id, a.bed])).values()]
+}
+
+export function waitLabel(createdAt:number, now:number) {
+  const minutes = Math.max(0, Math.floor((now-createdAt)/60000))
+  if (!minutes) return '방금'
+  if (minutes<60) return minutes+'분 대기'
+  return Math.floor(minutes/60)+'시간 '+minutes%60+'분 대기'
+}
+
+/** 알림을 훑을 때는 현재 시각과 종료 예정 시각을 뺄 필요가 없도록 남은 시간을 보여 준다. */
+export function remainingTime(b:Bed, now:number) {
+  if (eta(b,now)==='—' || !b.etaAt) return null
+  const ms = b.etaAt - now
+  if (ms<60_000) return '1분 이내'
+  const minutes = Math.ceil(ms/60_000)
+  const hours = Math.floor(minutes/60)
+  return [hours ? hours+'시간' : '', minutes%60 ? minutes%60+'분' : ''].filter(Boolean).join(' ')
 }

@@ -106,6 +106,27 @@ def exercise(browser, root):
         return page
 
     nurse = view("nurse", 1180, 820)
+    # 상태가 바뀌어도 용기·포트의 색은 유지되고 액체와 명시적인 상태 문구만 구분된다.
+    colors = nurse.locator("button.bed").evaluate_all("""cards => cards.map(btn => {
+        const svg = btn.querySelector('.iv svg')
+        const liquid = svg.querySelector('linearGradient[id$="water"] stop')
+        return [getComputedStyle(liquid).stopColor,
+                getComputedStyle(svg.querySelector('g[stroke] path')).stroke,
+                getComputedStyle(svg.querySelector('rect[height="10"]')).fill]
+    })""")
+    assert len({tuple(c[1:]) for c in colors}) == 1
+    assert [colors[i][0] for i in [0, 1, 3]] == ['rgb(37, 99, 235)', 'rgb(217, 119, 6)', 'rgb(220, 38, 38)']
+    expect(nurse.locator("button.bed.off .iv.unknown")).to_have_count(1)
+    nurse.locator(".tab.priority").click()
+    expect(nurse.locator("button.bed")).to_have_count(5)
+    expect(nurse.locator("button.bed").first).to_contain_text("302-2")
+    expect(nurse.locator("button.bed").nth(1)).to_contain_text("302-1")
+    nurse.locator(".tab.calls").click()
+    expect(nurse.locator("button.bed")).to_have_count(1)
+    nurse.locator(".tab.all").click()
+    nurse.get_by_title("목록으로 보기").click()
+    expect(nurse.locator(".columns")).to_be_visible()
+    nurse.get_by_title("카드로 보기").click()
     demo = view("mobile", 360, 800)
     click(demo, "가상 환자로 둘러보기")
     expect(demo.locator(".hero")).to_be_visible()
@@ -153,9 +174,14 @@ def exercise(browser, root):
     click(patient, "간호사 호출")
     click(dialog, "호출하기")
     expect(guardian.get_by_text("간호사 확인 대기 중")).to_be_visible()
+    nurse.locator(".tab.calls").click()
+    expect(nurse.locator("button.bed")).to_have_count(2)
+    expect(nurse.locator("button.bed").first).to_contain_text("302-1")
     click(nurse, "301-2 호출 확인")
+    expect(nurse.locator("button.bed")).to_have_count(1)
+    nurse.locator(".tab.all").click()
     for page in (patient, guardian):
-        expect(page.get_by_text("간호사가 호출을 확인했어요")).to_be_visible()
+        expect(page.get_by_text("간호사가 호출을 확인했습니다")).to_be_visible()
         assert single_bed(page, "301-2")["call"]["status"] == "ACKED"
     assert single_bed(demo, "301-1")["call"] is None
 
