@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:medipole/core/colors.dart';
 import 'package:medipole/data/models.dart';
 import 'package:medipole/main.dart';
 import 'package:medipole/ui/screens/home_screen.dart';
@@ -155,6 +156,49 @@ void main() {
     expect(find.byType(InfusionPouch), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.text('폴대 연결 끊김'), findsOneWidget);
+  });
+
+  testWidgets('수액백 내부만 단계별 색을 적용하고 잔량과 경보를 구분한다', (tester) async {
+    for (final featured in [true, false]) {
+      CustomPainter? prior;
+      for (final (pct, color, fsm, fluid) in [
+        (68, 'GREEN', 'MONITOR', AppColors.primary),
+        (68, 'GREEN', 'ALARM', AppColors.critical),
+        (25, 'ORANGE', 'MONITOR', AppColors.warning),
+        (8, 'RED', 'MONITOR', AppColors.critical),
+        (0, 'RED', 'MONITOR', AppColors.critical),
+        (8, 'GRAY', 'MONITOR', AppColors.offline),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatusCard(
+                inf: Infusion.fromJson(bag(1, pct: pct, color: color, fsm: fsm)),
+                online: true,
+                now: now,
+                featured: featured,
+              ),
+            ),
+          ),
+        );
+        final view = find.byType(InfusionPouch);
+        final pouch = tester.widget<InfusionPouch>(view);
+        expect(pouch.percent, pct);
+        expect(pouch.liquidColor, fluid);
+        expect(pouch.onDark, featured);
+        final painter = tester
+            .widget<CustomPaint>(find.descendant(of: view, matching: find.byType(CustomPaint)))
+            .painter!;
+        if (prior != null) expect(painter.shouldRepaint(prior), isTrue);
+        prior = painter;
+        expect(
+          tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).color,
+          featured ? AppColors.soft : AppColors.navy,
+        );
+        expect(tester.widget<Icon>(find.byType(Icon)).color, featured ? Colors.white : AppColors.navy);
+        expect(tester.widget<Card>(find.byType(Card)).color, featured ? AppColors.navy : Colors.white);
+      }
+    }
   });
 
   test('연락처에서 복사한 휴대폰 번호를 국내 번호로 정규화한다', () {

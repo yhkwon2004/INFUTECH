@@ -201,23 +201,20 @@ class _Message extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: urgent
-          ? AppColors.criticalSoft
-          : warning
-          ? AppColors.warningSoft
-          : AppColors.soft,
+      color: Colors.white,
+      border: Border.all(color: AppColors.line),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Row(
       children: [
         Icon(
-          urgent ? Icons.error : Icons.info_outline,
-          size: 20,
-          color: urgent
-              ? AppColors.critical
+          urgent
+              ? Icons.error
               : warning
-              ? AppColors.warning
-              : AppColors.primary,
+              ? Icons.warning_amber_outlined
+              : Icons.info_outline,
+          size: 20,
+          color: AppColors.navy,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -245,10 +242,7 @@ class _NoticeRow extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          Icon(
-            call ? Icons.notifications_none : Icons.water_drop_outlined,
-            color: notice.status == 'OPEN' ? AppColors.warning : AppColors.sub,
-          ),
+          Icon(call ? Icons.notifications_none : Icons.water_drop_outlined, color: AppColors.navy),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

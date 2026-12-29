@@ -50,11 +50,25 @@ class StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final valid = online && inf.measured;
     final eta = valid ? inf.estimateAt(now) : null;
-    final state = inf.urgent
+    // 이미 판정한 서버 채널 상태를 사용한다. 잔량이 많아도 경보가 우선한다.
+    final liquid = inf.urgent
         ? AppColors.critical
-        : valid
-        ? AppColors.of(inf.color)
-        : AppColors.offline;
+        : switch (inf.color) {
+            'ORANGE' => AppColors.warning,
+            'GREEN' when !inf.checkingFlow => AppColors.primary,
+            _ => AppColors.offline,
+          };
+    final marker = inf.urgent
+        ? Icons.error_outline
+        : !online
+        ? Icons.cloud_off_outlined
+        : inf.status == 'PAUSED'
+        ? Icons.pause
+        : inf.color == 'ORANGE'
+        ? Icons.warning_amber_outlined
+        : valid && liquid == AppColors.primary
+        ? Icons.circle
+        : Icons.sync;
     final pct = valid ? inf.remainingPct! : null;
     final phase = friendlyPhase(inf, online);
     final label = inf.drugName.isEmpty ? '수액' : inf.drugName;
@@ -69,6 +83,9 @@ class StatusCard extends StatelessWidget {
     );
     final compact = MediaQuery.textScalerOf(context).scale(16) > 21 || MediaQuery.sizeOf(context).width < 340;
 
+    final pouch = pct == null
+        ? null
+        : InfusionPouch(percent: pct, liquidColor: liquid, onDark: featured, compact: compact);
     final summary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -97,7 +114,7 @@ class StatusCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: pct / 100,
               minHeight: 4,
-              color: featured ? AppColors.soft : AppColors.primary,
+              color: featured ? AppColors.soft : AppColors.navy,
               backgroundColor: featured ? Colors.white24 : AppColors.line,
               borderRadius: BorderRadius.zero,
               stopIndicatorRadius: 0,
@@ -135,15 +152,7 @@ class StatusCard extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      inf.urgent
-                          ? Icons.error_outline
-                          : inf.status == 'PAUSED'
-                          ? Icons.pause
-                          : Icons.circle,
-                      color: state,
-                      size: inf.urgent || inf.status == 'PAUSED' ? 16 : 8,
-                    ),
+                    Icon(marker, color: ink, size: marker == Icons.circle ? 8 : 16),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -156,12 +165,12 @@ class StatusCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            if (featured && pct != null && !compact)
+            if (pouch != null)
               Row(
                 children: [
                   Expanded(child: summary),
-                  const SizedBox(width: 16),
-                  InfusionPouch(percent: pct),
+                  SizedBox(width: compact ? 8 : 16),
+                  pouch,
                 ],
               )
             else
