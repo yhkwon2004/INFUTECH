@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/colors.dart';
 import '../../data/models.dart';
+import 'infusion_pouch.dart';
 
 String friendlyEta(DateTime eta, DateTime now) {
   final left = eta.difference(now);
@@ -35,143 +36,146 @@ String _amount(double value) => NumberFormat('#,##0.#', 'ko_KR').format(value);
 
 class StatusCard extends StatelessWidget {
   final Infusion inf;
-  final bool online;
+  final bool online, featured;
   final DateTime now;
-  const StatusCard({super.key, required this.inf, required this.online, required this.now});
+  const StatusCard({
+    super.key,
+    required this.inf,
+    required this.online,
+    required this.now,
+    this.featured = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final valid = online && inf.measured;
     final eta = valid ? inf.estimateAt(now) : null;
-    final color = inf.urgent
+    final state = inf.urgent
         ? AppColors.critical
         : valid
         ? AppColors.of(inf.color)
         : AppColors.offline;
     final pct = valid ? inf.remainingPct! : null;
     final phase = friendlyPhase(inf, online);
-    final tint = switch (color) {
-      AppColors.normal => AppColors.normalSoft,
-      AppColors.critical => AppColors.criticalSoft,
-      AppColors.warning => AppColors.warningSoft,
-      _ => AppColors.bg,
-    };
     final label = inf.drugName.isEmpty ? '수액' : inf.drugName;
-    final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+    final ink = featured ? Colors.white : AppColors.navy;
+    final sub = featured ? AppColors.line : AppColors.sub;
+    final muted = TextStyle(color: sub, fontSize: 14);
+    final value = TextStyle(
+      color: ink,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final compact = MediaQuery.textScalerOf(context).scale(16) > 21 || MediaQuery.sizeOf(context).width < 340;
+
+    final summary = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label, style: value),
+        if (pct != null) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${_amount(inf.remainingMl!)} mL',
+                semanticsLabel: '남은 양 ${_amount(inf.remainingMl!)} 밀리리터',
+                style: value.copyWith(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -.5),
+              ),
+              Text(
+                '잔량 ${_amount(pct)}%',
+                style: muted.copyWith(color: ink, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: pct / 100,
+              minHeight: 4,
+              color: featured ? AppColors.soft : AppColors.primary,
+              backgroundColor: featured ? Colors.white24 : AppColors.line,
+              borderRadius: BorderRadius.zero,
+              stopIndicatorRadius: 0,
+              trackGap: 0,
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            Text('총 용량  ${_amount(inf.volumeMl)} mL', style: muted),
+            if (inf.rxRateMlh != null) Text('처방 속도  ${_amount(inf.rxRateMlh!)} mL/h', style: muted),
+          ],
+        ),
+      ],
+    );
+
     return Card(
+      color: featured ? AppColors.navy : Colors.white,
+      shape: featured ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)) : null,
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  Text(
-                    '${inf.channel}번 채널',
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.primary),
-                  ),
-                  DecoratedBox(
-                    decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(24)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            inf.urgent
-                                ? Icons.error_rounded
-                                : inf.status == 'PAUSED'
-                                ? Icons.pause_circle_filled
-                                : Icons.circle,
-                            color: color,
-                            size: inf.urgent || inf.status == 'PAUSED' ? 16 : 8,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(phase, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-            if (pct != null) ...[
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    Text(
-                      '${_amount(inf.remainingMl!)} mL',
-                      semanticsLabel: '남은 양 ${_amount(inf.remainingMl!)} 밀리리터',
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    Text('잔량 ${_amount(pct)}%', style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              ExcludeSemantics(
-                child: LinearProgressIndicator(
-                  value: pct / 100,
-                  minHeight: 12,
-                  color: color,
-                  backgroundColor: AppColors.bg,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
             Wrap(
-              spacing: 16,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
               runSpacing: 4,
               children: [
-                Text('총 용량  ${_amount(inf.volumeMl)} mL', style: const TextStyle(color: AppColors.sub)),
-                if (inf.rxRateMlh != null)
-                  Text(
-                    '처방 속도  ${_amount(inf.rxRateMlh!)} mL/h',
-                    style: const TextStyle(color: AppColors.sub),
-                  ),
+                Text('${inf.channel}번 채널', style: muted),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      inf.urgent
+                          ? Icons.error_outline
+                          : inf.status == 'PAUSED'
+                          ? Icons.pause
+                          : Icons.circle,
+                      color: state,
+                      size: inf.urgent || inf.status == 'PAUSED' ? 16 : 8,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        phase,
+                        style: muted.copyWith(color: ink, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
-            if (valid) ...[
-              const Divider(height: 32),
+            const SizedBox(height: 8),
+            if (featured && pct != null && !compact)
               Row(
                 children: [
-                  const Icon(Icons.schedule_rounded, size: 20, color: AppColors.sub),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 12,
-                      runSpacing: 4,
-                      children: [
-                        const Text('종료 예상', style: TextStyle(color: AppColors.sub)),
-                        Text(
-                          eta == null ? '예상 시간 없음' : friendlyEta(eta, now),
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: large ? 14 : 16),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: summary),
+                  const SizedBox(width: 16),
+                  InfusionPouch(percent: pct),
+                ],
+              )
+            else
+              summary,
+            if (valid) ...[
+              Divider(height: 32, color: featured ? Colors.white24 : AppColors.line),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text('종료 예상', style: muted),
+                  Text(eta == null ? '예상 시간 없음' : friendlyEta(eta, now), style: value),
                 ],
               ),
             ],

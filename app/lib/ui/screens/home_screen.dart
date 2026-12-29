@@ -53,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 600),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -77,9 +77,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         if (failed && s?.color == 'RED')
-                          const _Message('마지막 수신 시 수액 확인이 필요했어요. 병실 호출벨로 간호사에게 알려 주세요.', urgent: true),
+                          const _Message('마지막 수신 시 수액 확인이 필요했습니다. 병실 호출벨로 간호사에게 알려 주세요.', urgent: true),
                         if (failed)
-                          _Message('최신 수액 상태를 불러올 수 없어요. 인터넷 연결을 확인해 주세요.', warning: true, trailing: _retry())
+                          _Message(
+                            '최신 수액 상태를 불러올 수 없습니다. 인터넷 연결을 확인해 주세요.',
+                            warning: true,
+                            trailing: _retry(),
+                          )
                         else if (s == null)
                           const Padding(
                             padding: EdgeInsets.all(40),
@@ -91,12 +95,12 @@ class _HomeScreenState extends State<HomeScreen> {
                           else if (s.color == 'ORANGE')
                             _Message(s.caution, warning: true),
                           if (active.isNotEmpty && !s.deviceOnline)
-                            const _Message('폴대와 연결이 끊겼어요. 잔량과 예상 시간은 다시 연결되면 표시돼요.', warning: true),
+                            const _Message('폴대와 연결이 끊겼습니다. 잔량과 예상 시간은 다시 연결되면 표시됩니다.', warning: true),
                           if (active.isEmpty)
                             const Card(
                               child: Padding(
                                 padding: EdgeInsets.all(24),
-                                child: Text('현재 진행 중인 수액이 없어요.', textAlign: TextAlign.center),
+                                child: Text('현재 진행 중인 수액이 없습니다.', textAlign: TextAlign.center),
                               ),
                             )
                           else
@@ -105,6 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: StatusCard(
                                   key: ValueKey(i.id),
+                                  featured: i == main,
                                   inf: i,
                                   online: s.deviceOnline,
                                   now: s.serverTime ?? DateTime.now(),
@@ -123,11 +128,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         const Text('최근 알림', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 12),
                         if (appState.noticesFailed)
-                          _Message('최신 알림을 불러올 수 없어요.', warning: true, trailing: _retry())
+                          _Message('최신 알림을 불러올 수 없습니다.', warning: true, trailing: _retry())
                         else if (!appState.noticesLoaded)
-                          const Text('알림을 불러오고 있어요.', style: TextStyle(color: AppColors.sub))
+                          const Text('알림을 불러오는 중입니다.', style: TextStyle(color: AppColors.sub))
                         else if (notices.isEmpty)
-                          const Text('새 알림이 없어요.', style: TextStyle(color: AppColors.sub)),
+                          const Text('새 알림이 없습니다.', style: TextStyle(color: AppColors.sub)),
                         if (notices.isNotEmpty)
                           Card(
                             child: Column(
@@ -168,7 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: 600, maxHeight: MediaQuery.sizeOf(context).height * .45),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 child: CallNurseButton(
                   onCall: appState.callNurse,
                   pending: appState.awaitingNurse,
@@ -241,7 +246,7 @@ class _NoticeRow extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            call ? Icons.notifications_active_outlined : Icons.water_drop_outlined,
+            call ? Icons.notifications_none : Icons.water_drop_outlined,
             color: notice.status == 'OPEN' ? AppColors.warning : AppColors.sub,
           ),
           const SizedBox(width: 12),

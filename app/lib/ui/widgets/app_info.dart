@@ -18,7 +18,7 @@ class Brand extends StatelessWidget {
           child: Text(
             'INFULAB',
             style: TextStyle(
-              color: AppColors.primary,
+              color: AppColors.navy,
               fontSize: 16,
               fontWeight: FontWeight.w700,
               letterSpacing: 1,

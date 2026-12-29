@@ -44,28 +44,33 @@ class FriendlyHeader extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        const Divider(height: 1),
         const SizedBox(height: 20),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            Text(
-              s == null ? '내 수액' : '${s.name} 님',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-            ),
-            if (s != null && s.bedLabel.isNotEmpty)
-              DecoratedBox(
-                decoration: BoxDecoration(color: AppColors.soft, borderRadius: BorderRadius.circular(8)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Text(
-                    s.bedLabel,
-                    style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                  ),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(
+                s == null ? '내 수액' : '${s.name} 님',
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.navy,
+                  letterSpacing: -.5,
                 ),
               ),
-          ],
+              if (s != null && s.bedLabel.isNotEmpty)
+                Text(
+                  s.bedLabel,
+                  style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.navy),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -80,7 +85,7 @@ class FriendlyHeader extends StatelessWidget {
                   ? Icons.sensors
                   : Icons.sync,
               size: 16,
-              color: AppColors.sub,
+              color: failed ? AppColors.warning : AppColors.sub,
             ),
             Text(
               failed

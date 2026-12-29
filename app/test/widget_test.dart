@@ -8,6 +8,7 @@ import 'package:medipole/main.dart';
 import 'package:medipole/ui/screens/home_screen.dart';
 import 'package:medipole/ui/screens/login_screen.dart';
 import 'package:medipole/ui/widgets/call_nurse_button.dart';
+import 'package:medipole/ui/widgets/infusion_pouch.dart';
 import 'package:medipole/ui/widgets/status_card.dart';
 
 final now = DateTime.utc(2026, 4, 12, 7);
@@ -130,6 +131,30 @@ void main() {
       expect(find.text('잔량 0%'), pct == 0 ? findsOneWidget : findsNothing);
       expect(find.text('간호사 확인 필요'), pct == 0 ? findsOneWidget : findsNothing);
     }
+  });
+
+  testWidgets('대표 잔량 게이지와 수액백은 측정값에 맞춰 갱신되고 연결 해제 시 숨겨진다', (tester) async {
+    Future<void> render(num pct, bool online) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatusCard(
+            inf: Infusion.fromJson(bag(1, pct: pct)),
+            online: online,
+            now: now,
+            featured: true,
+          ),
+        ),
+      ),
+    );
+    for (final pct in [100, 72.5, 0]) {
+      await render(pct, true);
+      expect(tester.widget<InfusionPouch>(find.byType(InfusionPouch)).percent, pct);
+      expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, pct / 100);
+    }
+    await render(70, false);
+    expect(find.byType(InfusionPouch), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('폴대 연결 끊김'), findsOneWidget);
   });
 
   test('연락처에서 복사한 휴대폰 번호를 국내 번호로 정규화한다', () {

@@ -28,7 +28,7 @@ class _CallNurseButtonState extends State<CallNurseButton> {
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
-        title: Text(widget.pending ? '다시 호출할까요?' : '간호사를 부를까요?'),
+        title: Text(widget.pending ? '간호사 재호출' : '간호사 호출 확인'),
         content: const Text('병동에 호출을 보냅니다. 긴급한 상황에서는 병실 호출벨을 바로 눌러 주세요.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('취소')),
@@ -45,8 +45,8 @@ class _CallNurseButtonState extends State<CallNurseButton> {
       await widget.onCall();
     } catch (e) {
       _error = e is ApiException && e.status == 409
-          ? '침상을 확인할 수 없어요. 병실 호출벨을 눌러 주세요.'
-          : '호출 접수를 확인할 수 없어요. 병실 호출벨을 눌러 주세요.';
+          ? '침상을 확인할 수 없습니다. 병실 호출벨을 눌러 주세요.'
+          : '호출 접수를 확인할 수 없습니다. 병실 호출벨을 눌러 주세요.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -77,7 +77,7 @@ class _CallNurseButtonState extends State<CallNurseButton> {
         style: FilledButton.styleFrom(backgroundColor: AppColors.primary, padding: const EdgeInsets.all(16)),
         icon: _busy
             ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.notifications_active_outlined, size: 24),
+            : const Icon(Icons.notifications_none, size: 20),
         label: Text(
           _busy
               ? '전송 중'
