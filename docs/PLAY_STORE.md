@@ -65,7 +65,7 @@ python -m experiments.bag_boundary
 
 ## 이번 시험 빌드의 범위
 
-[Android 빌드 기록](https://github.com/yhkwon2004/INFUTECH/actions/runs/51322478404)에서 앱 커밋 `bc236fd`를 확인할 수 있습니다. 테스트 서명된 1.1.0(2)의 최소 API는 24, 대상 API는 36입니다. AAB 서명, 범용 APK 서명과 16KB ZIP 정렬 검사를 통과했습니다. APK는 arm64-v8a, armeabi-v7a, x86_64를 포함합니다.
+[Android 빌드 기록](https://github.com/yhkwon2004/INFUTECH/actions/runs/52452096145)에서 앱 커밋 `036e4ac`를 확인할 수 있습니다. 테스트 서명된 1.1.0(2)의 최소 API는 24, 대상 API는 36입니다. AAB 서명, 범용 APK 서명과 16KB ZIP 정렬 검사를 통과했습니다. APK는 arm64-v8a, armeabi-v7a, x86_64를 포함합니다.
 
 - 합쳐진 APK의 권한 목록에는 인터넷, 알림, 진동과 함께 `USE_BIOMETRIC`, `USE_FINGERPRINT`가 있습니다. 앱에서 지문이나 생체 정보를 직접 수집하는 기능은 없습니다. 정식 배포 전에 Android Studio의 Merged Manifest에서 SDK별 선언 출처와 필요성을 검토하고 Google 로그인과 보안 저장소를 실기기로 확인하세요.
 - 가상 환자 시험은 PIN 로그인으로 진행했습니다. 웹에서 Google SDK의 외부 스크립트를 불러올 때 인증서 오류가 발생해 실제 Google 계정 로그인은 검증하지 못했습니다. 앱 종료 중 푸시 수신은 보장하지 않습니다.
