@@ -382,21 +382,34 @@ def run(args):
 
 
 def inject(args):
-    try:                                        # HTTPS 모드 시뮬레이터면 로컬 제어 포트로
+    d = {"ch": args.ch, "kind": args.kind, "dur": args.dur}
+    if args.mag is not None: d["mag"] = args.mag
+    try:                                        # HTTPS 모드 시뮬레이터면 로컬 제어 포트로 (프록시 설정은 무시)
         import urllib.request
-        d = {"pole": args.pole, "ch": args.ch, "kind": args.kind, "dur": args.dur}
-        if args.mag is not None: d["mag"] = args.mag
-        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{args.control_port}/", data=json.dumps(d).encode(), method="POST"), timeout=3)
-        print("주입:", d); return
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        body = json.dumps({"pole": args.pole, **d}).encode()
+        opener.open(urllib.request.Request(f"http://127.0.0.1:{args.control_port}/", data=body, method="POST"), timeout=3)
+        print("주입:", args.pole, d); return
     except OSError:
         pass                                    # 제어 포트가 없으면 MQTT 로
     host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
-    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-    c.connect(host, int(port)); c.loop_start()
-    d = {"ch": args.ch, "kind": args.kind, "dur": args.dur}
-    if args.mag is not None: d["mag"] = args.mag
-    c.publish(f"infu/v1/sim/{args.pole}/inject", json.dumps(d), qos=1).wait_for_publish()
-    c.loop_stop(); c.disconnect()
+    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"infu-inject-{random.randint(0, 999999)}")
+    if args.user: c.username_pw_set(args.user, args.password)
+    ready = threading.Event()
+    c.on_connect = lambda *_: ready.set()
+    try:
+        c.connect(host, int(port))
+    except OSError as e:
+        sys.exit(f"브로커 {host}:{port} 에 연결할 수 없습니다: {e}")
+    c.loop_start()
+    try:
+        # CONNACK 을 받은 뒤에 발행한다 — 그 전에 보낸 PUBLISH 는 내장 브로커(Moquette)가 처리하지 못해 멈춘다
+        if not ready.wait(5): sys.exit(f"브로커 {host}:{port} 연결 응답 없음")
+        info = c.publish(f"infu/v1/sim/{args.pole}/inject", json.dumps(d), qos=1)
+        info.wait_for_publish(5)
+        if not info.is_published(): sys.exit("주입 전송 실패: 브로커가 5초 안에 확인하지 않았습니다")
+    finally:
+        c.loop_stop(); c.disconnect()
     print("주입:", args.pole, d)
 
 
