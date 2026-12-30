@@ -1,20 +1,24 @@
 /*
- * INFU RETRO 폴대 펌웨어 — ESP32-S3 (Arduino-ESP32 3.x)
+ * INFU RETRO 폴대 펌웨어 — ESP32-S3-WROOM-2-N32R16V (Arduino-ESP32 3.x 이상)
  *
- *  ADS1232 ×2 (80 SPS, 채널 전환) → 채널별 1초 중앙값 → g 환산
- *  → infu_core (칼만 · 적응 차분 · 4×4 CNN · 지속 확인 FSM) → MQTT
+ *  ADS1232 ×2 (80 SPS, 채널 전환) → 채널별 1초 중앙값 · 흔들림 폭 → g 환산
+ *  → infu_core: 폴대 단위(충격 · 전도) + 채널 단위(칼만 · 적응 차분 · 4×4 CNN · 지속 확인 · 역류/외력 · 잔량)
+ *  → 판정이 끝난 상태값만 MQTT 브로커로 발행 (원시 ADC 값은 보내지 않는다)
  *
- *  전송은 두 가지 중 하나 (시리얼 명령으로 선택, NVS 저장):
- *   · HTTPS (서버리스 운영 기본): server https://infutech-server.vercel.app + key <장치 키>
- *       POST /api/v1/device/{id}/telemetry|event|status, 헤더 X-Device-Key
- *       응답 {"cmds":[...], "interval": 초, "time": ms} — 명령 수신 · 전송 간격 · 시각 동기화
- *       네트워크 전송은 별도 태스크(코어 0)에서 — 1 Hz 측정 루프가 절대 막히지 않는다.
- *       이벤트는 큐에 쌓아 성공할 때까지 재전송(지수 백오프), 텔레메트리는 최신값만.
- *   · MQTT (사내 브로커가 있을 때):
- *    infu/v1/pole/{id}/telemetry  2초, QoS0
- *    infu/v1/pole/{id}/event      즉시, QoS1 (연결 끊김 중에는 큐에 쌓았다가 재전송)
- *    infu/v1/pole/{id}/status     retained, LWT = {"online":false}
- *    infu/v1/pole/{id}/cmd        구독: config / ack / tare / reset / buzzer
+ *  CNN 가중치는 infu_weights.h 의 상수 배열로 펌웨어에 들어 있다 — 파일 시스템 · 가중치 파일 · 다운로드 없이 동작한다.
+ *
+ *  전송 (기본 = MQTT. 장치는 브로커만 알고 서버 주소는 모른다 → 서버 · 장치를 서로 모르게 늘리고 뺄 수 있다)
+ *    infu/v1/pole/{id}/telemetry  2초, QoS0     채널별 판정 상태 (단계 · 잔량 · 유속 · FSM · CNN 확률 · 경보 원인)
+ *    infu/v1/pole/{id}/event      즉시, QoS1    경보 · 상태 변화 (끊긴 동안은 큐에 쌓았다가 재전송)
+ *    infu/v1/pole/{id}/status     retained      접속 = 자기소개(펌웨어 · 모델 · 채널 수) → 브로커에 붙는 즉시 서버가 자동 등록
+ *                                               LWT = {"online":false} → 전원이 꺼지면 브로커가 대신 알림
+ *    infu/v1/pole/{id}/cmd        구독          config / ack / tare / reset / buzzer / identify / interval / leave
+ *    infu/v1/fleet/cmd            구독          모든 폴대 공통: announce(자기소개 다시 발행) · buzzer · interval
+ *    발행은 모두 esp_mqtt_client_enqueue(비차단) — 네트워크가 느려도 1 Hz 측정 루프가 막히지 않는다.
+ *    leave: status 에 removed 를 알리고 retained 를 지운 뒤 정상 종료 → 서버는 '제거'로 처리 (오프라인 경보 없음).
+ *
+ *  선택: HTTPS 직접 전송 (MQTT 브로커를 둘 수 없는 서버리스 시험용) — 시리얼 'server <https://…>' + 'key <장치 키>'
+ *       POST /api/v1/device/{id}/telemetry|event|status, 응답 {"cmds":[...], "interval": 초, "time": ms}
  *
  *  시리얼 명령 (115200): help 참조. 보정값·Wi-Fi·브로커·폴대 ID는 NVS에 저장된다.
  */
@@ -35,13 +39,22 @@
 #include "secrets.example.h"
 #endif
 
-#define FW_VERSION "infu-1.0.0"
+#define FW_VERSION "infu-1.1.0"
+#define CHIP_NAME  "ESP32-S3-WROOM-2-N32R16V"
+#define TOPIC_FLEET "infu/v1/fleet/cmd"
 
 // ─── 전역 ──────────────────────────────────────────────────────────────
 static Ads1232 adc1(PIN_U1_DOUT, PIN_U1_SCLK, PIN_U1_A0, PIN_U1_PDWN);
 static Ads1232 adc2(PIN_U2_DOUT, PIN_U2_SCLK, PIN_U2_A0, PIN_U2_PDWN);
 static Preferences nvs;
 static infu_channel_t ch[N_CH];
+static infu_pole_t pole;                 // 폴대 단위 충격 · 전도 판단
+static uint8_t chMask = 0x0F;            // 로드셀을 연결한 채널 (비트 0 = CH1). 'use' 명령으로 바꾼다
+static uint8_t missCnt[N_CH], satCnt[N_CH], okCnt[N_CH];
+static bool sensorFault[N_CH];           // ADC 무응답 · 포화 (로드셀 단선)
+static uint32_t identifyUntil = 0;       // 위치 확인용 부저
+static uint32_t leaveAt = 0;             // 0 이 아니면 그 시각에 MQTT 를 정상 종료
+static bool left = false;                // leave 로 빠진 상태 (join 또는 재부팅으로 복귀)
 static infu_output_t last[N_CH];
 static bool hasLast[N_CH];
 static double rawNow[N_CH];          // 최근 1초 원시값 (영점 명령용)
@@ -50,7 +63,7 @@ static double offs[N_CH], scale[N_CH];   // g = (raw - off) * scale
 static String poleId, wifiSsid, wifiPass, mqttUri, mqttUser, mqttPass;
 static String serverUrl, deviceKey;        // HTTPS 모드 (serverUrl 이 있으면 HTTPS)
 static bool httpsMode = false;
-static volatile int telSec = 2;            // 텔레메트리 간격: MQTT 2초, HTTPS 는 서버가 정해 줌(기본 10초)
+static volatile int telSec = 2;            // 텔레메트리 간격: MQTT 2초(interval 명령으로 변경), HTTPS 는 서버가 정해 줌(기본 10초)
 static volatile bool linkUp = false;       // HTTPS: 마지막 전송 성공 여부
 static volatile bool statusPending = true; // HTTPS: 부팅 · 재접속 때 status 전송
 static portMUX_TYPE telMux = portMUX_INITIALIZER_UNLOCKED;
@@ -63,7 +76,7 @@ static uint32_t bootId, seq;
 static bool buzzerManual = false;
 
 // MQTT 태스크 → loop 로 명령 전달 (경합 없이)
-struct CmdMsg { char buf[384]; };
+struct CmdMsg { char buf[384]; bool fleet; };   // fleet: 공통 토픽으로 온 명령
 static QueueHandle_t cmdQ;
 // 연결이 끊겼을 때 쌓아 두는 이벤트
 struct EvtMsg { char buf[512]; };
@@ -100,6 +113,7 @@ static void loadConfig() {
     snprintf(k, sizeof k, "off%d", i); offs[i] = nvs.getDouble(k, 0);
     snprintf(k, sizeof k, "scl%d", i); scale[i] = nvs.getDouble(k, 0.001);   // 보정 전 기본값
   }
+  chMask = nvs.getUChar("chmask", 0x0F) & 0x0F;
   snprintf(topicTel, sizeof topicTel, "infu/v1/pole/%s/telemetry", poleId.c_str());
   snprintf(topicEvt, sizeof topicEvt, "infu/v1/pole/%s/event", poleId.c_str());
   snprintf(topicSta, sizeof topicSta, "infu/v1/pole/%s/status", poleId.c_str());
@@ -107,18 +121,49 @@ static void loadConfig() {
 }
 
 // ─── MQTT ──────────────────────────────────────────────────────────────
-static void publishStatus(bool online) {
+// 비차단 발행: MQTT 태스크의 송신 큐(outbox)에 넣고 바로 돌아온다 — 측정 루프를 막지 않는다.
+static void mqttPub(const char *topic, const char *buf, int len, int qos, bool retain) {
+  esp_mqtt_client_enqueue(mqtt, topic, buf, len, qos, retain, true);
+}
+
+// 자기소개(birth): 브로커에 붙는 즉시 retained 로 남긴다 → 서버 · 다른 구독자가 언제 붙어도 폴대 목록을 바로 안다.
+static size_t statusJson(char *b, size_t cap, bool online, bool removed) {
   JsonDocument d;
   d["online"] = online; d["fw"] = FW_VERSION; d["boot"] = String(bootId);
-  d["ip"] = WiFi.localIP().toString();
-  char b[160]; size_t n = serializeJson(d, b, sizeof b);
-  esp_mqtt_client_publish(mqtt, topicSta, b, n, 1, 1);
+  if (removed) d["removed"] = true;
+  if (online) {
+    d["ip"] = WiFi.localIP().toString(); d["mac"] = WiFi.macAddress();
+    d["chip"] = CHIP_NAME; d["model"] = INFU_MODEL_ID; d["nch"] = N_CH; d["use"] = chMask; d["tel"] = (int)telSec;
+  }
+  return serializeJson(d, b, cap);
+}
+
+static void publishStatus(bool online) {
+  char b[320]; size_t n = statusJson(b, sizeof b, online, false);
+  mqttPub(topicSta, b, n, 1, true);
 }
 
 static void flushEvents() {
   EvtMsg m;
-  while (mqttUp && xQueueReceive(evtQ, &m, 0) == pdTRUE)
-    esp_mqtt_client_publish(mqtt, topicEvt, m.buf, 0, 1, 0);
+  while (mqttUp && xQueueReceive(evtQ, &m, 0) == pdTRUE) mqttPub(topicEvt, m.buf, 0, 1, false);
+}
+
+// 제거(leave): '빠진다'를 알리고(retained 아님) retained 자기소개를 지운 뒤 정상 종료한다.
+// 정상 종료이므로 브로커는 LWT 를 내보내지 않는다 → 서버에 오프라인 경보가 생기지 않는다.
+static void leaveBroker() {
+  if (httpsMode || !mqtt || left) return;
+  char b[160]; size_t n = statusJson(b, sizeof b, false, true);
+  mqttPub(topicSta, b, n, 1, false);
+  mqttPub(topicSta, "", 0, 1, true);
+  left = true; leaveAt = millis() + 1500;            // 송신 큐가 비워질 시간을 준 뒤 loop 에서 종료
+  Serial.println("[mqtt] 브로커에서 빠짐 — 'join' 또는 재부팅으로 다시 참여");
+}
+
+static void joinBroker() {
+  if (httpsMode || !mqtt || !left) return;
+  left = false; leaveAt = 0;
+  esp_mqtt_client_start(mqtt);
+  Serial.println("[mqtt] 다시 참여");
 }
 
 static void onMqtt(void *, esp_event_base_t, int32_t id, void *data) {
@@ -127,6 +172,7 @@ static void onMqtt(void *, esp_event_base_t, int32_t id, void *data) {
     case MQTT_EVENT_CONNECTED:
       mqttUp = true;
       esp_mqtt_client_subscribe(mqtt, topicCmd, 1);
+      esp_mqtt_client_subscribe(mqtt, TOPIC_FLEET, 1);
       publishStatus(true);
       Serial.println("[mqtt] 연결");
       break;
@@ -137,6 +183,7 @@ static void onMqtt(void *, esp_event_base_t, int32_t id, void *data) {
     case MQTT_EVENT_DATA:
       if (e->data_len > 0 && e->data_len < (int)sizeof(CmdMsg::buf) && e->total_data_len == e->data_len) {
         CmdMsg m; memcpy(m.buf, e->data, e->data_len); m.buf[e->data_len] = 0;
+        m.fleet = e->topic_len == (int)strlen(TOPIC_FLEET) && !memcmp(e->topic, TOPIC_FLEET, e->topic_len);
         xQueueSend(cmdQ, &m, 0);
       }
       break;
@@ -159,14 +206,16 @@ static void startMqtt() {
   c.session.last_will.retain = 1;
   c.network.reconnect_timeout_ms = 3000;
   c.buffer.size = 2048;
+  c.outbox.limit = 32 * 1024;                       // 송신 큐 상한 (끊긴 채 쌓이지 않게)
   mqtt = esp_mqtt_client_init(&c);
   esp_mqtt_client_register_event(mqtt, MQTT_EVENT_ANY, onMqtt, nullptr);
   esp_mqtt_client_start(mqtt);
 }
 
 // ─── 이벤트 · 텔레메트리 ───────────────────────────────────────────────
-static const char *EV_NAMES[] = {"BAG_HUNG", "BAG_REMOVED", "BAG_CHANGED", "MONITOR_START", "CALIB_RETRY",
-                                 "ALARM_FREE_FLOW", "ALARM_OCCLUSION", "RECOVERED", "LOW", "EMPTY", "HELD"};
+static const char *EV_NAMES[INFU_EV_COUNT] = {"BAG_HUNG", "BAG_REMOVED", "BAG_CHANGED", "MONITOR_START", "CALIB_RETRY",
+                                              "ALARM_FREE_FLOW", "ALARM_OCCLUSION", "RECOVERED", "LOW", "EMPTY", "HELD",
+                                              "ALARM_BACKFLOW"};
 
 static void sendEvent(int i, const char *type, const infu_output_t *o) {
   JsonDocument d;
@@ -180,7 +229,7 @@ static void sendEvent(int i, const char *type, const infu_output_t *o) {
     d["w"] = o->w; d["flow"] = o->flow_mlh; d["rem"] = o->remaining_ml;
   }
   EvtMsg m; serializeJson(d, m.buf, sizeof m.buf);
-  if (!httpsMode && mqttUp) esp_mqtt_client_publish(mqtt, topicEvt, m.buf, 0, 1, 0);
+  if (!httpsMode && mqttUp) mqttPub(topicEvt, m.buf, 0, 1, false);
   else if (xQueueSend(evtQ, &m, 0) != pdTRUE) {   // 가득 차면 가장 오래된 것을 버린다
     EvtMsg drop; xQueueReceive(evtQ, &drop, 0); xQueueSend(evtQ, &m, 0);
   }
@@ -193,16 +242,20 @@ static void sendTelemetry() {
   bool usb = digitalRead(PIN_PGOOD_N) == LOW, chg = digitalRead(PIN_CHG_N) == LOW;
   JsonDocument d;
   d["ts"] = nowMs(); d["seq"] = seq; d["fw"] = FW_VERSION; d["rssi"] = WiFi.RSSI();
+  d["ai"] = INFU_MODEL_ID;                          // 이 상태값을 판정한 온디바이스 모델
+  d["pole"] = pole.fallen ? "FALL" : "OK";          // 폴대 단위 판정
   JsonObject b = d["bat"].to<JsonObject>();
   b["pct"] = batteryPct(vbat); b["mv"] = (int)(vbat * 1000); b["chg"] = chg; b["usb"] = usb;
   JsonArray a = d["ch"].to<JsonArray>();
   for (int i = 0; i < N_CH; i++) {
+    if (sensorFault[i]) { d["fault"].add(i + 1); continue; }   // 센서 이상 채널은 상태값 대신 fault 목록에
     if (!hasLast[i]) continue;
     const infu_output_t &o = last[i];
     JsonObject c = a.add<JsonObject>();
     c["i"] = i + 1; c["ph"] = infu_phase_name(o.phase); c["w"] = o.w; c["flow"] = o.flow_mlh;
     c["rem"] = o.remaining_ml < 0 ? 0 : o.remaining_ml; c["eta"] = o.eta_s; c["fsm"] = infu_fsm_name(o.fsm);
     c["lab"] = o.label == LAB_NONE ? "" : infu_label_name(o.label);
+    if (o.alarm != ALM_NONE) c["alm"] = infu_alarm_name(o.alarm);   // ALARM 원인: FREE_FLOW / OCCLUSION / BACKFLOW
     if (o.has_probs) { JsonArray p = c["p"].to<JsonArray>(); for (int k = 0; k < 3; k++) p.add(o.probs[k]); }
   }
   char buf[1536]; size_t n = serializeJson(d, buf, sizeof buf);
@@ -210,7 +263,7 @@ static void sendTelemetry() {
     portENTER_CRITICAL(&telMux); memcpy(telBuf, buf, n + 1); telReady = true; portEXIT_CRITICAL(&telMux);
     return;
   }
-  esp_mqtt_client_publish(mqtt, topicTel, buf, n, 0, 0);
+  mqttPub(topicTel, buf, n, 0, false);
 }
 
 // ─── HTTPS 전송 (네트워크 태스크) ─────────────────────────────────────
@@ -229,7 +282,7 @@ static void handleResponse(const char *body) {
   JsonDocument d;
   if (deserializeJson(d, body)) return;
   for (JsonVariant c : d["cmds"].as<JsonArray>()) {
-    CmdMsg m; serializeJson(c, m.buf, sizeof m.buf);
+    CmdMsg m; m.fleet = false; serializeJson(c, m.buf, sizeof m.buf);
     xQueueSend(cmdQ, &m, 0);
   }
   int iv = d["interval"] | 0;
@@ -314,10 +367,12 @@ static void saveCal(int i) {
   snprintf(k, sizeof k, "scl%d", i); nvs.putDouble(k, scale[i]);
 }
 
-static void handleCmd(const char *json) {
+static void handleCmd(const char *json, bool fleet) {
   JsonDocument d;
   if (deserializeJson(d, json)) return;
   const char *t = d["type"] | "";
+  // 공통 토픽으로는 폴대 상태를 바꾸지 않는 명령만 받는다 (영점 · 처방 · 제거는 폴대별 토픽으로만)
+  if (fleet && strcmp(t, "announce") && strcmp(t, "buzzer") && strcmp(t, "interval")) return;
   int i = (d["ch"] | 0) - 1;
   bool okCh = i >= 0 && i < N_CH;
   if (!strcmp(t, "config") && okCh) {
@@ -325,8 +380,9 @@ static void handleCmd(const char *json) {
     int drip = d["drip"] | 20;
     infu_channel_set_prescription(&ch[i], rx, bag, tare, drip);
     Serial.printf("[cmd] CH%d 처방 %.0f mL · %.0f mL/h · %d gtt/mL\n", i + 1, bag, rx, drip);
-  } else if (!strcmp(t, "ack") && okCh) {
-    infu_channel_ack(&ch[i]);
+  } else if (!strcmp(t, "ack")) {
+    if (okCh) infu_channel_ack(&ch[i]);
+    else infu_pole_ack(&pole);                      // ch 없음(0): 폴대 전도 경보 확인
   } else if (!strcmp(t, "reset") && okCh) {
     double rx = 0, bag = 500, tare = ch[i].tare_g; int drip = 20;
     infu_channel_init(&ch[i], &INFU_WEIGHTS, tare, bag, rx, drip);
@@ -335,6 +391,16 @@ static void handleCmd(const char *json) {
     Serial.printf("[cmd] CH%d 영점 %.0f\n", i + 1, offs[i]);
   } else if (!strcmp(t, "buzzer")) {
     buzzerManual = d["on"] | false;
+  } else if (!strcmp(t, "identify")) {            // 침상 연결 때 '어느 폴대인지' 소리로 확인
+    int sec = d["sec"] | 3;
+    identifyUntil = millis() + 1000UL * (uint32_t)(sec < 1 ? 1 : sec > 30 ? 30 : sec);
+  } else if (!strcmp(t, "interval")) {            // 텔레메트리 간격 [s]
+    int s = d["sec"] | 0;
+    if (s >= 1 && s <= 300) { telSec = s; if (!httpsMode && mqttUp) publishStatus(true); }
+  } else if (!strcmp(t, "announce")) {            // 새 서버 · 구독자가 요청하면 자기소개를 다시 낸다
+    if (!httpsMode && mqttUp) publishStatus(true);
+  } else if (!strcmp(t, "leave")) {
+    leaveBroker();
   }
 }
 
@@ -353,31 +419,66 @@ static void serialCommand(String line) {
     int s = a.indexOf(' '); int i = a.substring(0, s).toInt() - 1; double g = a.substring(s + 1).toDouble();
     if (i >= 0 && i < N_CH && g > 0 && rawNow[i] != offs[i]) { scale[i] = g / (rawNow[i] - offs[i]); saveCal(i); Serial.printf("CH%d 배율 %.8f g/count\n", i + 1, scale[i]); }
   }
-  else if (c == "status") {
-    Serial.printf("id=%s wifi=%s ip=%s link=%s(%s) key=%s interval=%ds\n", poleId.c_str(), WiFi.isConnected() ? "OK" : "--",
-                  WiFi.localIP().toString().c_str(), httpsMode ? "HTTPS" : "MQTT", (httpsMode ? linkUp : mqttUp) ? "OK" : "--",
-                  deviceKey.length() ? "설정됨" : "없음", (int)telSec);
-    for (int i = 0; i < N_CH; i++) if (hasLast[i])
-      Serial.printf(" CH%d raw=%.0f w=%.2fg %s %s rem=%.0fmL flow=%.0fmL/h\n", i + 1, rawNow[i], last[i].w,
-                    infu_phase_name(last[i].phase), infu_fsm_name(last[i].fsm), last[i].remaining_ml, last[i].flow_mlh);
+  else if (c == "use") {   // use 1,2 : 로드셀을 연결한 채널만 쓴다 (기본 1,2,3,4)
+    uint8_t m = 0;
+    for (unsigned k = 0; k < a.length(); k++) if (a[k] >= '1' && a[k] <= '0' + N_CH) m |= 1u << (a[k] - '1');
+    if (m) { chMask = m; nvs.putUChar("chmask", m); Serial.printf("사용 채널 마스크 0x%X 저장\n", m); if (!httpsMode && mqttUp) publishStatus(true); }
   }
-  else Serial.println("명령: wifi <ssid> <pw> | server <https://…> | key <장치키> | mqtt <uri> | mqttauth <user> <pw> | id <폴대ID> | tare <ch> | cal <ch> <g> | status");
+  else if (c == "leave") leaveBroker();
+  else if (c == "join") joinBroker();
+  else if (c == "buzz") identifyUntil = millis() + 2000;          // 부저 회로 점검
+  else if (c == "status") {
+    float vbat = analogReadMilliVolts(PIN_VBAT) * VBAT_DIVIDER / 1000.0f;
+    Serial.printf("id=%s fw=%s model=%s wifi=%s ip=%s link=%s(%s)%s interval=%ds\n", poleId.c_str(), FW_VERSION, INFU_MODEL_ID,
+                  WiFi.isConnected() ? "OK" : "--", WiFi.localIP().toString().c_str(), httpsMode ? "HTTPS" : "MQTT",
+                  (httpsMode ? linkUp : mqttUp) ? "OK" : "--", left ? " [leave]" : "", (int)telSec);
+    Serial.printf(" bat=%.2fV %d%% usb=%d chg=%d pole=%s psram=%uKB\n", vbat, batteryPct(vbat), digitalRead(PIN_PGOOD_N) == LOW,
+                  digitalRead(PIN_CHG_N) == LOW, pole.fallen ? "FALL" : "OK", (unsigned)(ESP.getPsramSize() / 1024));
+    for (int i = 0; i < N_CH; i++) {
+      if (!(chMask & (1u << i))) { Serial.printf(" CH%d 사용 안 함\n", i + 1); continue; }
+      if (sensorFault[i]) { Serial.printf(" CH%d 센서 이상 (ADC 무응답 · 포화)\n", i + 1); continue; }
+      if (hasLast[i])
+        Serial.printf(" CH%d raw=%.0f w=%.2fg %s %s%s%s rem=%.0fmL flow=%.0fmL/h\n", i + 1, rawNow[i], last[i].w,
+                      infu_phase_name(last[i].phase), infu_fsm_name(last[i].fsm), last[i].alarm == ALM_NONE ? "" : ":",
+                      infu_alarm_name(last[i].alarm), last[i].remaining_ml, last[i].flow_mlh);
+    }
+  }
+  else Serial.println("명령: wifi <ssid> <pw> | mqtt <uri> | mqttauth <user> <pw> | id <폴대ID> | use <1,2,3,4> | tare <ch> | cal <ch> <g> | "
+                      "leave | join | buzz | status | (선택) server <https://…> | key <장치키>");
 }
 
 // ─── 부저 ──────────────────────────────────────────────────────────────
+static void buzzerWrite(bool on) {
+#if BUZZER_PASSIVE_HZ
+  ledcWrite(PIN_BUZZER, on ? 128 : 0);            // 수동 부저: 50 % 구형파
+#else
+  digitalWrite(PIN_BUZZER, on);
+#endif
+}
+
+// 채널 경보: 1초마다 짧게 두 번 · 폴대 전도: 빠르게 계속 · 위치 확인/수동: 150 ms 간격
 static void updateBuzzer(uint32_t ms) {
   bool alarm = false;
-  for (int i = 0; i < N_CH; i++) if (hasLast[i] && last[i].fsm == FSM_ALARM) alarm = true;
-  bool on = buzzerManual ? ((ms / 150) % 2) : alarm ? ((ms % 1000) < 120 || ((ms % 1000) > 240 && (ms % 1000) < 360)) : false;
-  digitalWrite(PIN_BUZZER, on);
+  for (int i = 0; i < N_CH; i++) if (hasLast[i] && !sensorFault[i] && last[i].fsm == FSM_ALARM) alarm = true;
+  bool ident = identifyUntil && (int32_t)(identifyUntil - ms) > 0;
+  if (!ident) identifyUntil = 0;
+  bool on = (buzzerManual || ident) ? ((ms / 150) % 2)
+          : pole.fallen ? ((ms % 300) < 150)
+          : alarm ? ((ms % 1000) < 120 || ((ms % 1000) > 240 && (ms % 1000) < 360)) : false;
+  buzzerWrite(on);
 }
 
 // ─── setup / loop ─────────────────────────────────────────────────────
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_ADS_SPEED, OUTPUT); digitalWrite(PIN_ADS_SPEED, HIGH);   // 80 SPS
+#if BUZZER_PASSIVE_HZ
+  ledcAttach(PIN_BUZZER, BUZZER_PASSIVE_HZ, 8); ledcWrite(PIN_BUZZER, 0);
+#else
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, LOW);
-  pinMode(PIN_CHG_N, INPUT); pinMode(PIN_PGOOD_N, INPUT);
+#endif
+  // BQ24074 /CHG · /PGOOD 는 오픈 드레인 출력 — 외부 풀업이 없어도 읽히도록 내부 풀업을 켠다
+  pinMode(PIN_CHG_N, INPUT_PULLUP); pinMode(PIN_PGOOD_N, INPUT_PULLUP);
   if (PIN_CALL_BTN >= 0) pinMode(PIN_CALL_BTN, INPUT_PULLUP);
   analogReadResolution(12);
   adc1.begin(); adc2.begin();
@@ -388,8 +489,9 @@ void setup() {
   cmdQ = xQueueCreate(8, sizeof(CmdMsg));
   evtQ = xQueueCreate(16, sizeof(EvtMsg));
   for (int i = 0; i < N_CH; i++) infu_channel_init(&ch[i], &INFU_WEIGHTS, 30.0, 500.0, 0.0, 20);
+  infu_pole_init(&pole);
 
-  Serial.printf("\nINFU RETRO %s · 폴대 %s\n", FW_VERSION, poleId.c_str());
+  Serial.printf("\nINFU RETRO %s · 폴대 %s · 모델 %s · 채널 마스크 0x%X\n", FW_VERSION, poleId.c_str(), INFU_MODEL_ID, chMask);
   WiFi.setAutoReconnect(true);
   if (wifiSsid.length()) WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
   else Serial.println("Wi-Fi 미설정: 시리얼에서 'wifi <ssid> <pw>' 입력");
@@ -401,6 +503,46 @@ void setup() {
     Serial.printf("HTTPS 모드 → %s\n", serverUrl.c_str());
   } else {
     startMqtt();
+    Serial.printf("MQTT 모드 → 브로커 %s\n", mqttUri.c_str());
+  }
+}
+
+// 1초 주기: ADC 블록 → (센서 점검) → 폴대 단위 판단 → 채널별 판단 → 이벤트
+static void tick1s() {
+  double zg[N_CH] = {0, 0, 0, 0}, sp[N_CH] = {0, 0, 0, 0};
+  bool valid[N_CH], allValid = true;
+  for (int i = 0; i < N_CH; i++) {
+    valid[i] = false;
+    double raw = 0, spread = 0; bool sat = false;
+    bool ok = (i < 2 ? adc1 : adc2).take(i % 2, raw, spread, sat);   // 쓰지 않는 채널도 블록은 비운다
+    if (!(chMask & (1u << i))) continue;
+    // 센서 점검: 5초 동안 변환이 없거나(ADS1232 무응답) 3초 연속 포화(로드셀 단선)면 고장으로 알린다
+    missCnt[i] = ok ? 0 : (missCnt[i] < 255 ? missCnt[i] + 1 : 255);
+    satCnt[i] = (ok && sat) ? (satCnt[i] < 255 ? satCnt[i] + 1 : 255) : 0;
+    okCnt[i] = (ok && !sat) ? (okCnt[i] < 255 ? okCnt[i] + 1 : 255) : 0;
+    if (!sensorFault[i] && (missCnt[i] >= 5 || satCnt[i] >= 3)) { sensorFault[i] = true; hasLast[i] = false; sendEvent(i, "SENSOR_FAULT", nullptr); }
+    else if (sensorFault[i] && okCnt[i] >= 3) {
+      sensorFault[i] = false; sendEvent(i, "SENSOR_OK", nullptr);
+      infu_channel_init(&ch[i], ch[i].W, ch[i].tare_g, ch[i].bag_ml, ch[i].rx_mlh, (int)lround(INFU_DENSITY / ch[i].drop_g));
+    }
+    if (!ok || sat || sensorFault[i]) { allValid = false; continue; }
+    valid[i] = true; rawNow[i] = raw;
+    zg[i] = (raw - offs[i]) * scale[i];
+    sp[i] = fabs(spread * scale[i]);
+  }
+  if (allValid) {                                   // 폴대 단위: 네 갈고리를 함께 본다 (한 채널이라도 값이 없으면 이번 초는 건너뜀)
+    uint32_t pe = infu_pole_step(&pole, zg, sp);
+    if (pe & EVP_FALL) sendEvent(-1, "POLE_FALL", nullptr);
+    if (pe & EVP_UPRIGHT) sendEvent(-1, "POLE_UPRIGHT", nullptr);
+    if (pe & EVP_IMPACT) sendEvent(-1, "POLE_IMPACT", nullptr);
+  }
+  for (int i = 0; i < N_CH; i++) {
+    if (!valid[i]) continue;                        // 값이 없으면 건너뜀 (칼만이 다음 값을 기다림)
+    infu_channel_step(&ch[i], zg[i], &last[i]);
+    hasLast[i] = true;
+    uint32_t ev = last[i].events;
+    for (int b = 0; b < INFU_EV_COUNT; b++)
+      if ((ev & (1u << b)) && (1u << b) != EV_HELD && (1u << b) != EV_CALIB_RETRY) sendEvent(i, EV_NAMES[b], &last[i]);
   }
 }
 
@@ -410,9 +552,10 @@ void loop() {
   adc1.poll(); adc2.poll();
 
   CmdMsg m;
-  while (xQueueReceive(cmdQ, &m, 0) == pdTRUE) handleCmd(m.buf);
+  while (xQueueReceive(cmdQ, &m, 0) == pdTRUE) handleCmd(m.buf, m.fleet);
   while (Serial.available()) { char c = Serial.read(); if (c == '\n') { serialCommand(line); line = ""; } else if (c != '\r') line += c; }
   if (mqttUp && uxQueueMessagesWaiting(evtQ)) flushEvents();
+  if (leaveAt && (int32_t)(millis() - leaveAt) >= 0) { leaveAt = 0; esp_mqtt_client_stop(mqtt); mqttUp = false; }
 
   if (PIN_CALL_BTN >= 0 && digitalRead(PIN_CALL_BTN) == LOW && millis() - lastBtn > 3000) {
     lastBtn = millis(); sendEvent(-1, "CALL_BUTTON", nullptr);
@@ -421,18 +564,7 @@ void loop() {
   uint32_t now = millis();
   if ((int32_t)(now - nextTick) >= 0) {          // 1 Hz 파이프라인
     nextTick += 1000; tick++;
-    for (int i = 0; i < N_CH; i++) {
-      double raw;
-      bool ok = (i < 2 ? adc1 : adc2).take(i % 2, raw);
-      if (!ok) continue;                          // 이번 초에 블록이 없으면 건너뜀 (칼만이 다음 값을 기다림)
-      rawNow[i] = raw;
-      double g = (raw - offs[i]) * scale[i];
-      infu_channel_step(&ch[i], g, &last[i]);
-      hasLast[i] = true;
-      uint32_t ev = last[i].events;
-      for (int b = 0; b < 11; b++)
-        if ((ev & (1u << b)) && (1u << b) != EV_HELD && (1u << b) != EV_CALIB_RETRY) sendEvent(i, EV_NAMES[b], &last[i]);
-    }
+    tick1s();
     if (tick % (uint32_t)telSec == 0) sendTelemetry();
   }
   updateBuzzer(now);

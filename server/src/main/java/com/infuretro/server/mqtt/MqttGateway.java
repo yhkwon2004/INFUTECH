@@ -87,6 +87,7 @@ public class MqttGateway implements MqttCallbackExtended {
         if (parts.length < 5) return;
         String poleId = parts[parts.length - 2], kind = parts[parts.length - 1];
         byte[] body = msg.getPayload();
+        if (body.length == 0) return;                       // retained 지우기(빈 페이로드) — 장치 제거 때 온다
         worker.submit(() -> {
             try {
                 JsonNode n = json.readTree(body);

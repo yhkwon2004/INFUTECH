@@ -153,7 +153,7 @@ function overview(): Overview {
 // ── 알림 ───────────────────────────────────────────────────────────────
 const TEXT: Record<string, [AlertView['severity'], string]> = {
   FREE_FLOW: ['EMERGENCY', '급속 주입 의심 — 줄 분리·클램프 풀림 확인'], OCCLUSION: ['EMERGENCY', '폐색 의심 — 라인 꺾임·막힘 확인'],
-  EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 10% 미만 — 교체 준비'],
+  EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 부족 (50 mL 이하) — 교체 준비'],
 }
 function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = {}) {
   if (alerts.some((a) => a.type === type && a.patientId === p.id && a.status === 'OPEN' && (!inf || a.infusionId === inf.id))) return

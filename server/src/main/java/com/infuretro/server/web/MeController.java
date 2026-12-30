@@ -39,7 +39,7 @@ public class MeController {
     @GetMapping("/alerts")
     public List<Map<String, Object>> alerts(Authentication a) {
         return alerts.findByPatientIdOrderByCreatedAtDesc(pid(a)).stream().limit(30)
-                .filter(x -> x.type != Alert.Type.DEVICE_OFFLINE && x.type != Alert.Type.BATTERY_LOW)
+                .filter(x -> x.type != Alert.Type.DEVICE_OFFLINE && x.type != Alert.Type.BATTERY_LOW && x.type != Alert.Type.SENSOR_FAULT)
                 .map(x -> Map.<String, Object>of("id", x.id, "type", x.type.name(), "message", friendly(x.type),
                         "status", x.status.name(), "createdAt", x.createdAt)).toList();
     }
@@ -64,7 +64,8 @@ public class MeController {
 
     static String friendly(Alert.Type t) {
         return switch (t) {
-            case FREE_FLOW, OCCLUSION -> "수액 흐름에 이상이 감지되어 간호사에게 알렸어요";
+            case FREE_FLOW, OCCLUSION, BACKFLOW -> "수액 흐름에 이상이 감지되어 간호사에게 알렸어요";
+            case POLE_FALL -> "폴대가 넘어진 것 같아 간호사에게 알렸어요";
             case EMPTY -> "수액이 다 들어갔어요. 간호사가 곧 옵니다";
             case LOW, CHANGE_SOON -> "수액이 거의 다 들어갔어요";
             case NURSE_CALL -> "간호사를 호출했어요";

@@ -32,6 +32,8 @@
 1초마다 채널별로: 이상치 게이트 → 칼만 필터 → 적응 차분 창(방울 4개 분량) 유속 → 3단계 부호화 →
 16초 링버퍼(4×4) → **CNN (Conv3×3×8 → MaxPool → Dense16 → Dense3, 659 파라미터)** →
 지속 확인(3 + m회 연속 · 확률 ≥ 0.9) + 물리 확인(평균 유속이 기준의 ±50 % 밖) → 경보.
+무게 규칙으로 **역류 · 외력(무게 역증가)**, **잔량 부족(50 mL 이하)**, 네 갈고리를 함께 보아 **폴대 전도**도 알립니다.
+CNN 가중치는 펌웨어 안의 상수 배열이라 가중치 파일 없이 동작합니다.
 서버는 같은 가중치로 경보 패턴을 **재검증**해 함께 기록합니다.
 
 합성 데이터 시나리오 평가 (`ml/artifacts/report.md`):
@@ -41,7 +43,8 @@
 | 정상 유속 오경보 | 0.137 회/h (채널당, 73 h) |
 | 급속 주입 재현율 · 지연 중앙값 | 0.98 · 13 s |
 | 폐색 재현율 · 지연 중앙값 | 0.98 · 15 s |
-| Python ↔ C 펌웨어 일치 | 8 시나리오 3,864 스텝 불일치 0 |
+| 역류 · 외력 재현율 · 지연 중앙값 (300건) | 0.98 · 5~11 s, 정상 15 h 오경보 0 |
+| Python ↔ C 펌웨어 일치 | 17 시나리오 6,716 스텝 불일치 0 |
 
 > 합성 신호로 학습 · 평가한 수치입니다. 실제 병동 데이터로 재학습 · 검증해야 합니다.
 
@@ -129,8 +132,10 @@ cd web && npm run build
 - 보드 핀: `firmware/infu_pole/board.h` (회로도와 같음)
 - 빌드: `arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashMode=opi,FlashSize=32M,PSRAM=opi,PartitionScheme=app5M_fat24M_32MB --library firmware/lib/infu_core firmware/infu_pole`
   또는 PlatformIO (`firmware/platformio.ini`)
-- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `id IVP-3A-01`, `server https://infutech-server.vercel.app`, `key <대시보드에서 발급한 장치 키>`
-  (사내 MQTT 브로커를 쓰면 `server` 대신 `mqtt mqtt://<브로커>:1883`), 빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`
+- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `id IVP-3A-01`, `mqtt mqtt://<브로커>:1883` (TLS는 `mqtts://…:8883`, 계정은 `mqttauth <user> <pw>`),
+  빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`. 로드셀을 일부만 연결했으면 `use 1,2`.
+  브로커에 붙으면 서버에 자동 등록됩니다. 빼낼 때는 `leave`, 다시 넣을 때는 `join`. 점검은 `status` · `buzz`.
+  (브로커 없이 서버리스 서버에 직접 붙일 때만 `server https://infutech-server.vercel.app` + `key <장치 키>`)
   — 자세한 절차: [`docs/DEPLOY.md`](docs/DEPLOY.md#실제-보드-연결-https)
 - Wi-Fi 비밀번호 등은 `secrets.h`(git 제외) 또는 NVS에만 저장합니다.
 
