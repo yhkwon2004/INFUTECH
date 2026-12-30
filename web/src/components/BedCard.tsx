@@ -1,10 +1,13 @@
 import { BatteryLow, Bell, BrainCircuit, CircleCheck, Plus, Siren, TriangleAlert, WifiOff } from 'lucide-react'
 import { useNow } from '../clock'
-import { COLOR, elapsed, eta, hasReading, infusionState, LABEL } from '../fmt'
+import { alertReason, COLOR, elapsed, eta, hasReading, infusionState, LABEL } from '../fmt'
 import { sortAlerts } from '../store'
 import type { BedView } from '../types'
 
-/** 침상 카드 맨 위 상태 한 줄: 열린 알림(사유 · 경과 시간) > AI 확인 중 > 확인 뒤 회복 확인 중 */
+/**
+ * 침상 카드 맨 위 상태 한 줄: 열린 알림(사유 · 채널 · 경과 시간) > AI 확인 중 > 확인 뒤 회복 확인 중.
+ * 알림 줄의 사유 · 채널 · 경과 시간은 모두 같은 알림(가장 급하고 가장 최근 것)에서 가져온다.
+ */
 function StatusLine({ bed }: { bed: BedView }) {
   const now = useNow()
   const top = sortAlerts(bed.openAlerts)[0]
@@ -16,7 +19,7 @@ function StatusLine({ bed }: { bed: BedView }) {
       <div className={`mt-3 flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm ${urgent ? 'bg-danger-soft' : 'bg-warn-soft'}`}>
         <Icon size={16} className={`shrink-0 ${urgent ? 'text-danger' : 'text-warn'}`} />
         <span className="min-w-0 flex-1 truncate font-semibold text-ink">
-          {bed.statusText}{top.channel ? ` · CH${top.channel}` : ''}{more > 0 && <span className="font-normal text-sub"> 외 {more}건</span>}
+          {alertReason(top)}{top.channel ? ` · CH${top.channel}` : ''}{more > 0 && <span className="font-normal text-sub"> 외 {more}건</span>}
         </span>
         {top.escalationLevel > 0 && <span className="shrink-0 text-xs font-semibold text-danger">승격</span>}
         <span className="tabular shrink-0 text-xs text-sub">{elapsed(top.createdAt, now)}</span>
@@ -66,7 +69,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
   const active = bed.infusions.filter((i) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status))
   return (
     <button onClick={onOpen}
-      className={`relative flex min-h-52 flex-col rounded-xl border bg-white p-4 text-left transition hover:border-brand/40 hover:shadow-sm ${urgent ? 'border-danger pulse-red' : 'border-line'}`}>
+      className={`relative flex min-h-52 flex-col rounded-xl border bg-white p-4 text-left transition hover:shadow-sm ${urgent ? 'border-danger pulse-red' : 'border-line hover:border-brand/40'}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="text-xs font-semibold text-sub">{bed.label}</div>

@@ -248,3 +248,83 @@ test('자동 재생: 5분 주기 동안 호출 · 과속 · 막힘 · 라인 당
   assert.deepEqual([...order].sort((a, b) => at(a) - at(b)), order, '시점표 순서')
   for (const type of ['FREE_FLOW', 'OCCLUSION', 'BACKFLOW']) assert.ok(w.first(type, 'resolved'), `${type} 알림이 주기 안에 해제되지 않음`)
 })
+
+// ── 독립 검토에서 나온 결함의 회귀 검사 ─────────────────────────────────
+test('확인한 잔량 · 교체 준비 · 소진 · 배터리 알림은 조건이 이어져도 다시 만들지 않고, 조건이 끝나면 함께 닫힌다', async (t) => {
+  const w = await ward(t)
+  w.control.trigger('low_volume', '301A-1')
+  assert.ok(w.run(30, () => w.first('EMPTY')))
+  for (const type of ['LOW', 'CHANGE_SOON', 'EMPTY']) w.api('POST', `/alerts/${w.first(type).alert.id}/ack`)
+  w.run(10)
+  for (const type of ['LOW', 'CHANGE_SOON', 'EMPTY']) assert.equal(w.count(type, 'created'), 1, `${type} 알림을 다시 만들지 않는다`)
+  w.run(70)                                                    // 소진 60초 뒤 새 백으로 교체
+  assert.deepEqual(w.api('GET', '/alerts?open=false').filter((a) => a.status !== 'RESOLVED').map((a) => [a.type, a.status]), [], '확인만 된 채 남은 알림이 없다')
+  w.control.trigger('battery', '301A-2'); w.run(1)
+  w.api('POST', `/alerts/${w.first('BATTERY_LOW').alert.id}/ack`)
+  w.run(10)
+  assert.equal(w.count('BATTERY_LOW', 'created'), 1, '배터리 알림을 다시 만들지 않는다')
+})
+
+test('흔들림 뒤 유속 추정이 튀어도, 한참 남은 수액에 교체 준비 알림을 내지 않는다', async (t) => {
+  const w = await ward(t, { env: 'er', auto: true })
+  const wrong = []
+  w.run(300, () => {
+    for (const b of w.api('GET', '/ward/overview').beds) for (const a of b.openAlerts.filter((x) => x.type === 'CHANGE_SOON')) {
+      const i = b.infusions.find((x) => x.id === a.infusionId)
+      if (i?.remainingMl != null && i.rxRateMlh && (i.remainingMl / i.rxRateMlh) * 60 > 25) wrong.push([w.t, b.label, i.remainingMl, a.message])
+    }
+    return wrong.length > 0
+  })
+  assert.deepEqual(wrong, [])
+})
+
+test('환자 화면에는 장치 알림을 보이지 않고, 폴대가 끊기면 그렇게 알려 준다', async (t) => {
+  const w = await ward(t)
+  const me = (id) => { const { token } = w.api('POST', `/patients/${id}/quick-link`); return (method, p) => w.m.demoApi(method, p, undefined, token) }
+  w.control.trigger('battery', '301A-2'); w.run(1)
+  assert.ok(w.first('BATTERY_LOW'))
+  assert.deepEqual(me(2)('GET', '/me/alerts'), [])
+  w.control.trigger('offline', '301A-3')
+  assert.ok(w.run(5, () => w.first('DEVICE_OFFLINE')))
+  const st = me(3)('GET', '/me/status')
+  assert.deepEqual([st.friendlyText, st.deviceOnline, me(3)('GET', '/me/alerts').length], ['기기 연결이 끊겼어요', false, 0])
+  w.control.trigger('occlusion', '301A-1')
+  assert.ok(w.run(10, () => w.first('OCCLUSION')))
+  assert.deepEqual(me(1)('GET', '/me/alerts').map((n) => n.message), ['수액 흐름에 이상이 감지됐어요'])
+  assert.equal(me(1)('GET', '/me/status').friendlyText, '수액 상태를 간호사에게 확인해 주세요')
+})
+
+test('장치 상황 도중 폴대를 침상에서 떼어도 알림은 제때 닫힌다', async (t) => {
+  const w = await ward(t)
+  w.control.trigger('pole_fall', '301A-3')
+  w.api('POST', '/poles/IVP-3A-03/bind', {})
+  w.run(31)
+  assert.equal(w.first('POLE_FALL', 'resolved')?.alert.status, 'RESOLVED')
+})
+
+test('알림이 열린 뒤 배속을 올려도 승격까지 벽시계 10초는 기다린다', async (t) => {
+  const w = await ward(t, { speed: 1 })
+  w.control.trigger('pole_fall', '301A-3')
+  w.control.setSpeed(30)
+  w.run(9.5)
+  assert.equal(w.count('POLE_FALL', 'escalated'), 0)
+  w.run(1)
+  assert.equal(w.count('POLE_FALL', 'escalated'), 1)
+})
+
+test('넘어진 폴대의 수액은 그동안 잔량 표시가 멈춘다', async (t) => {
+  const w = await ward(t)
+  w.control.trigger('pole_fall', '301A-3')
+  const seen = new Set()
+  w.run(5, () => { seen.add(w.bed('301A-3').infusions[0].remainingMl); return false })
+  assert.equal(seen.size, 1, `잔량이 오르내림: ${[...seen].join(', ')}`)
+})
+
+test('침상 상태 글과 수액 색: 배터리 부족은 "배터리 부족", 속도 불일치 알림이 열린 수액은 주황', async (t) => {
+  const w = await ward(t)
+  w.control.trigger('battery', '301A-2'); w.run(1)
+  assert.deepEqual([w.bed('301A-2').color, w.bed('301A-2').statusText], ['ORANGE', '배터리 부족'])
+  w.control.trigger('slow_flow', '301A-1')
+  assert.ok(w.run(10, () => w.first('RATE_DEVIATION')))
+  assert.equal(w.bed('301A-1').infusions[0].color, 'ORANGE')
+})

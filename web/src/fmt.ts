@@ -1,4 +1,4 @@
-import type { Color, InfusionView } from './types'
+import type { AlertView, Color, InfusionView } from './types'
 
 export const COLOR: Record<Color, { ring: string; bg: string; text: string; bar: string; dot: string; label: string }> = {
   GREEN: { ring: 'border-ok/40', bg: 'bg-ok-soft', text: 'text-ok', bar: 'bg-ok', dot: 'bg-ok', label: '정상' },
@@ -66,6 +66,14 @@ export function infusionState(i: InfusionView) {
   return hasReading(i) ? PHASE.MONITOR : '측정값 없음'
 }
 export const LABEL: Record<string, string> = { NORMAL: '정상', FREE_FLOW: '급속 의심', OCCLUSION: '폐색 의심' }
+/** 알림 종류의 짧은 이름 — 침상 카드의 알림 줄에 쓴다. 서버 WardService.topText 의 말을 따르되 '소진'만 풀어 쓴다. */
+export const ALERT_SHORT: Record<string, string> = {
+  FREE_FLOW: '급속 의심', OCCLUSION: '폐색 의심', BACKFLOW: '역류·외력 의심', POLE_FALL: '폴대 전도 의심', EMPTY: '수액 소진',
+  NURSE_CALL: '환자 호출', LOW: '잔량 부족', CHANGE_SOON: '교체 준비', RATE_DEVIATION: '속도 불일치',
+  DEVICE_OFFLINE: '연결 끊김', BATTERY_LOW: '배터리 부족', SENSOR_FAULT: '센서 이상',
+}
+/** 한 알림의 사유를 짧게. 모르는 종류는 문구의 첫 마디를 쓴다. */
+export const alertReason = (a: Pick<AlertView, 'type' | 'message'>) => ALERT_SHORT[a.type] ?? a.message.split(/ — | · /)[0]
 /** 폴대 AI 의 판정 단계 (장치가 보내는 값 그대로는 화면에 내지 않는다) */
 export const FSM: Record<string, string> = { MONITOR: '감시 중', SUSPECT: '확인 중', ALARM: '경보 중', RECOVER: '회복 확인 중' }
 /** 처방 대비 측정 유속을 말로: "처방보다 61% 느림" · "처방보다 180% 빠름 (2.8배)" · "처방과 같음" */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { eta, hasReading, infusionState } from '../src/fmt.ts'
+import { alertReason, eta, hasReading, infusionState } from '../src/fmt.ts'
 
 const after = (minutes) => new Date(Date.now() + minutes * 60000).toISOString()
 const reading = { status: 'RUNNING', phase: 'MONITOR', fsm: 'MONITOR', flowMlh: 100, remainingMl: 50, remainingPct: 10 }
@@ -41,4 +41,13 @@ test('이미 지난 시간과 잘못된 값은 건너뛰고 가장 먼저 끝나
 
 test('투여 중 수액백 감지가 끊기면 소진이나 분리로 단정하지 않는다', () => {
   assert.equal(infusionState({ ...reading, phase: 'IDLE' }), '수액백 미감지')
+})
+
+test('침상 카드의 알림 줄에 쓰는 사유는 그 알림 종류의 짧은 이름이다', () => {
+  assert.equal(alertReason({ type: 'NURSE_CALL', message: '환자 호출 · 앱에서 호출' }), '환자 호출')
+  assert.equal(alertReason({ type: 'SENSOR_FAULT', message: '로드셀 센서 이상 — 감시 중단, 장치 점검 · CH1' }), '센서 이상')
+  assert.equal(alertReason({ type: 'POLE_FALL', message: '폴대 전도 의심 — 환자·폴대 확인' }), '폴대 전도 의심')
+  // 모르는 종류는 문구의 첫 마디 (채널 · 수치 꼬리는 뗀다)
+  assert.equal(alertReason({ type: 'NEW_KIND', message: '새 알림 — 설명 · CH2 · 12%' }), '새 알림')
+  assert.equal(alertReason({ type: 'NEW_KIND', message: '짧은 알림 · CH2' }), '짧은 알림')
 })

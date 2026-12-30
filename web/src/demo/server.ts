@@ -185,6 +185,7 @@ function infColor(i: Inf): Color {
   if (i.remainingMl <= 10) return 'RED'
   const p = pct(i)
   if (p < 30) return p < 10 ? 'RED' : 'ORANGE'
+  if (alerts.some((a) => a.infusionId === i.id && a.type === 'RATE_DEVIATION' && a.status === 'OPEN')) return 'ORANGE'
   return i.fsm === 'MONITOR' && i.label === 'NORMAL' && i.flow > 0 ? 'GREEN' : 'GRAY'
 }
 const active = (i: Inf) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status)
@@ -202,7 +203,8 @@ function infView(i: Inf): InfusionView {
   const running = i.status === 'RUNNING' && !poleOf(i)?.offlineSince
   const flowing = running && i.flow > 1
   // 행 사이(다음 측정까지)는 추정한 속도로 줄어드는 양을 이어 그린다 → 잔량이 0.1 mL 단위로 끊김 없이 내려간다
-  const rem = Math.max(0, i.remainingMl - (flowing && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
+  const held = !!poleOf(i)?.fallenUntil          // 넘어진 폴대의 채널은 재생이 멈춰 있다 → 이어 그리지도 않는다
+  const rem = Math.max(0, i.remainingMl - (flowing && !held && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
   // 실제 서버와 같이, 투여 중이 아니거나 폴대 연결이 끊긴 수액은 측정값 없음(null mL, -1 %)으로 보낸다
   return { id: i.id, channel: i.channel, drugName: i.drugName, volumeMl: i.volumeMl, rxRateMlh: i.rxRateMlh, dripSet: i.dripSet, status: i.status,
     startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: running ? Math.round(rem * 10) / 10 : undefined,
@@ -240,6 +242,7 @@ function bedView(b: Bed): BedView {
   else if (list.some((i) => i.status === 'RUNNING' && i.remainingMl <= 10) || open.some((a) => a.type === 'EMPTY')) statusText = '소진 — 교체 필요'
   else if (color === 'RED') statusText = '곧 교체 (잔량 부족)'
   else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
+  else if (open.some((a) => a.type === 'BATTERY_LOW') && !infusions.some((i) => i.color === 'ORANGE')) statusText = '배터리 부족'
   else if (color === 'ORANGE') statusText = '교체 준비'
   else if (list.some((i) => i.sway)) statusText = '흔들림 감지 · 보정 중'
   else if (list.length === 0) statusText = '투여 없음'
@@ -271,8 +274,12 @@ const TEXT: Record<string, [AlertView['severity'], string]> = {
   EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 부족 (50 mL 이하) — 교체 준비'],
   CHANGE_SOON: ['WARNING', '곧 투여 종료 — 교체 준비'], DEVICE_OFFLINE: ['WARNING', '폴대 연결 끊김 — 감시 중단'], BATTERY_LOW: ['WARNING', '폴대 배터리 부족'],
 }
+const STICKY = ['LOW', 'CHANGE_SOON', 'EMPTY', 'BATTERY_LOW']
 function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = {}) {
-  const open = alerts.find((a) => a.type === type && a.patientId === p.id && a.status === 'OPEN' && (!inf || a.infusionId === inf.id))
+  // 잔량 · 배터리처럼 조건이 이어지는 동안 계속 판정되는 알림은, 간호사가 확인한 뒤에도 같은 조건으로 다시 만들지 않는다
+  const sticky = STICKY.includes(type)
+  const open = alerts.find((a) => a.type === type && a.patientId === p.id && (a.status === 'OPEN' || (sticky && a.status === 'ACKED')) && (!inf || a.infusionId === inf.id))
+  if (open?.status === 'ACKED') return
   if (open) {
     // 실제 서버와 같다: 다시 온 호출은 횟수를 올려 다시 알리고, 문구가 달라진 알림(남은 시간 등)은 내용만 고친다
     if (type === 'NURSE_CALL') { open.occurrences++; open.updatedAt = iso(); emit.alert(open, 'repeat') }
@@ -324,7 +331,7 @@ function stepRow() {
       if (now() - inf.emptySince > 60e3) {
         inf.remainingMl = inf.volumeMl; inf.emptySince = undefined; inf.fsm = 'MONITOR'; inf.play = undefined; inf.hist = []; inf.kf = undefined
         inf.records.push({ id: ++seq, ts: iso(), kind: 'BAG_CHANGED', detail: `새 백 교체 (CH${inf.channel})` })
-        alerts.filter((a) => a.infusionId === inf.id && a.status === 'OPEN').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+        alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
       }
     }
     if (inf.status !== 'RUNNING') continue
@@ -374,9 +381,12 @@ function stepRow() {
     if (inf.remainingMl <= Math.min(50, 0.25 * inf.volumeMl) && inf.remainingMl > 10) raise('LOW', pt, inf)
     if (inf.remainingMl <= 10) { raise('EMPTY', pt, inf); if (lab === 'complete') inf.flow = 0 }
     // 종료 임박 (서버 RuleEngine): 흐름이 안정적이고 종료 예상이 15분 안쪽이면 교체 준비 알림. 남은 분이 바뀌면 문구만 고친다
+    // 흔들림 직후에는 유속 추정이 한두 행 크게 튄다 → 정상 행이 이어지고 유속이 처방의 절반~1.5배 안일 때만 믿는다
+    const stable = inf.fsm === 'MONITOR' && inf.label === 'NORMAL' && !inf.sway && inf.normalRun >= CONFIRM && Math.abs(inf.flow - rx) <= 0.5 * rx
     const etaMin = inf.flow > 1 ? (inf.remainingMl / inf.flow) * 60 : Infinity
-    if (inf.fsm === 'MONITOR' && inf.label === 'NORMAL' && inf.remainingMl > 0.5 && etaMin <= RULES.changeSoonMin)
+    if (stable && inf.remainingMl > 0.5 && etaMin <= RULES.changeSoonMin)
       raise('CHANGE_SOON', pt, inf, { message: `${TEXT.CHANGE_SOON[1]} · CH${inf.channel} · 약 ${Math.max(1, Math.floor(etaMin))}분 남음` })
+    else if (stable && etaMin > RULES.changeSoonMin + 5) resolveFor(inf, ['CHANGE_SOON'])     // 속도를 늦추는 등으로 예상이 다시 멀어짐
     const last = inf.series[inf.series.length - 1]
     if (!last || now() - Date.parse(last.ts) > 10e3) {
       inf.series.push({ ts: iso(), remainingMl: inf.remainingMl, flowMlh: inf.flow, pFreeFlow: inf.probs[1], pOcclusion: inf.probs[2], label: inf.label })
@@ -389,15 +399,16 @@ function stepRow() {
 // ── 장치 상태 · 서버 규칙 ───────────────────────────────────────────────
 // 폴대 전도 · 연결 끊김 · 배터리 부족은 데이터셋에 없는 상황이라 시연 패널에서 낼 때 일어난다 (알림 흐름만 재현).
 // 미확인 승격 · 재알림은 실제 서버(AlertService.escalateDue)와 같은 기준으로, 데이터 시각에 맞춰 돈다.
-const resolveBed = (p: Patient, type: string) =>
-  alerts.filter((a) => a.type === type && a.patientId === p.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+/** 장치 알림은 폴대 기준으로 닫는다 — 상황 도중 폴대를 침상에서 떼거나 옮겨도 남지 않게 (서버 AlertService.resolve(type, null, poleId)) */
+const resolvePole = (pole: Pole, type: string) =>
+  alerts.filter((a) => a.type === type && a.poleId === pole.id && !a.infusionId && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
 
 function rules() {
   const t = dataNow()
   for (const pole of poles) {
     const p = pole.bedId ? patientOnBed(pole.bedId) : undefined
     // 폴대 전도: 30초 뒤 다시 세운 것으로 보고 해제 (장치의 POLE_UPRIGHT)
-    if (pole.fallenUntil && now() >= pole.fallenUntil) { pole.fallenUntil = undefined; if (p) resolveBed(p, 'POLE_FALL') }
+    if (pole.fallenUntil && now() >= pole.fallenUntil) { pole.fallenUntil = undefined; resolvePole(pole, 'POLE_FALL') }
     // 연결 끊김: 마지막 수신 뒤 30초(데이터 시각)가 지나면 오프라인 알림, 그 뒤 30초(벽시계)에 다시 붙는다
     if (pole.offlineSince) {
       if (!pole.onlineAt && t - (pole.offlineData ?? t) >= RULES.offlineAfterSec) {
@@ -406,7 +417,7 @@ function rules() {
       }
       if (pole.onlineAt && now() >= pole.onlineAt) {
         pole.offlineSince = pole.offlineData = pole.onlineAt = undefined
-        if (p) resolveBed(p, 'DEVICE_OFFLINE')
+        resolvePole(pole, 'DEVICE_OFFLINE')
       }
     }
     // 배터리 부족 (서버 RuleEngine: 15 % 미만이고 전원이 없을 때). 30초 뒤 충전기를 꽂은 것으로 보고 해제
@@ -416,7 +427,7 @@ function rules() {
     }
     if (pole.chargeAt && now() >= pole.chargeAt) {
       pole.chargeAt = undefined; pole.usb = true; pole.battery = Math.max(pole.battery, RULES.batteryLowPct + 5)
-      if (p) resolveBed(p, 'BATTERY_LOW')
+      resolvePole(pole, 'BATTERY_LOW')
     }
   }
   // 확인되지 않은 응급 알림: 2분 뒤 수간호사에게 승격, 이후 5분마다 다시 알림
@@ -464,7 +475,13 @@ export const demoControl = {
   setEnv(key: string) { if (ENVS[key]) { loadEnv(key); for (const b of beds) emit.bed(bedView(b)) } },
   setAuto(v: boolean) { auto = v },
   /** 배속: 1 = 실시간(10초에 한 번 측정), 10 = 기본, 30 = 빠르게 */
-  setSpeed(v: number) { if ([1, 5, 10, 30].includes(v)) speed = v },
+  setSpeed(v: number) {
+    if (![1, 5, 10, 30].includes(v)) return
+    speed = v
+    // 이미 열려 있는 알림도 새 배속에서 승격까지 최소 10초, 재알림까지 최소 30초(벽시계)는 남게 한다
+    const t = dataNow()
+    for (const a of alerts) if (a.status === 'OPEN' && a.notifyAt != null) a.notifyAt = Math.max(a.notifyAt, t + (a.escalationLevel ? 30 : 10) * v)
+  },
   restart() { loadEnv(envKey); for (const b of beds) emit.bed(bedView(b)) },
   /** 지금 바로 상황을 낸다. bed 를 주지 않으면 정상으로 돌고 있는 수액 중 잔량이 가장 많은 것에 낸다. 앞의 정상 구간은 3행만 남기고 건너뛴다. */
   trigger(kind: string, bed?: string): string {
@@ -546,17 +563,28 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
       let color: Color = 'GRAY'
       for (const i of list) if (rank[infColor(i)] > rank[color]) color = infColor(i)
       if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
-      const friendlyText = list.length === 0 ? '처방 대기 중' : open.some((a) => a.type === 'NURSE_CALL') || color === 'RED' ? '간호사가 곧 방문합니다'
-        : color === 'ORANGE' ? '곧 교체 시간입니다' : '순조롭게 투여 중 ✓'
-      return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: !poles.find((x) => x.bedId === pt.bedId)?.offlineSince, serverTime: iso() }
+      const online = !poles.find((x) => x.bedId === pt.bedId)?.offlineSince
+      // 실제 서버(WardService.patientStatus)와 같은 말: 간호사가 온다고 약속하지 않고, 지금 상태만 알린다
+      const friendlyText = color === 'RED' ? '수액 상태를 간호사에게 확인해 주세요'
+        : open.some((a) => a.type === 'RATE_DEVIATION') ? '수액 속도 확인이 필요해요'
+        : color === 'ORANGE' ? '수액이 얼마 남지 않았어요'
+        : open.some((a) => a.type === 'NURSE_CALL') ? '간호사 호출을 보냈어요'
+        : list.length === 0 ? '처방 대기 중'
+        : !online ? '기기 연결이 끊겼어요'
+        : color === 'GREEN' ? '수액 투여 중이에요'
+        : list.every((i) => i.status === 'PAUSED') ? '투여가 일시 중지됐어요'
+        : list.every((i) => i.status === 'PRESCRIBED') ? '투여 준비 중이에요' : '수액 상태를 확인하고 있어요'
+      return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: online, serverTime: iso() }
     }
     if (p === '/me/alerts') {
-      const nice: Record<string, string> = { FREE_FLOW: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요', OCCLUSION: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요',
-        BACKFLOW: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요', POLE_FALL: '폴대가 넘어진 것 같아 간호사에게 알렸어요', EMPTY: '수액이 다 들어갔어요. 간호사가 곧 옵니다',
-        LOW: '수액이 거의 다 들어갔어요', NURSE_CALL: '간호사를 호출했어요' }
-      return alerts.filter((a) => a.patientId === pt.id).slice(0, 30).map((a) => ({ id: a.id, type: a.type, message: nice[a.type] ?? a.message, status: a.status, createdAt: a.createdAt }))
+      // 실제 서버(MeController)와 같다: 장치 상태 알림은 환자에게 보이지 않고, 나머지는 환자용 문구로 바꾼다
+      const nice: Record<string, string> = { FREE_FLOW: '수액 흐름에 이상이 감지됐어요', OCCLUSION: '수액 흐름에 이상이 감지됐어요', BACKFLOW: '수액 흐름에 이상이 감지됐어요',
+        POLE_FALL: '폴대가 넘어진 것으로 감지됐어요', EMPTY: '수액 소진 알림이 발생했어요', LOW: '수액이 거의 다 들어갔어요', CHANGE_SOON: '수액이 거의 다 들어갔어요',
+        NURSE_CALL: '간호사를 호출했어요', RATE_DEVIATION: '수액 속도 확인이 필요해요' }
+      return alerts.filter((a) => a.patientId === pt.id && !['DEVICE_OFFLINE', 'BATTERY_LOW', 'SENSOR_FAULT'].includes(a.type)).slice(0, 30)
+        .map((a) => ({ id: a.id, type: a.type, message: nice[a.type] ?? TEXT[a.type]?.[1] ?? a.message, status: a.status, createdAt: a.createdAt }))
     }
-    if (p === '/me/call-nurse' && method === 'POST') { raise('NURSE_CALL', pt); return { message: '간호사에게 알렸어요. 곧 방문합니다.' } }
+    if (p === '/me/call-nurse' && method === 'POST') { raise('NURSE_CALL', pt); return { message: '간호사에게 호출을 보냈어요.' } }
     return notFound()
   }
   need()
@@ -651,7 +679,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (act === 'pause') { inf.status = 'PAUSED'; inf.flow = 0; rec(inf, 'PAUSED', '일시중지', uid); return done() }
     if (act === 'stop' || act === 'complete') {
       inf.status = act === 'stop' ? 'STOPPED' : 'COMPLETED'; inf.flow = 0; rec(inf, act === 'stop' ? 'STOPPED' : 'COMPLETED', act === 'stop' ? '투여 중단' : '투여 완료', uid)
-      alerts.filter((a) => a.infusionId === inf.id && a.status === 'OPEN').forEach((a) => { a.status = 'RESOLVED'; emit.alert(a, 'resolved') })
+      alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
       return done()
     }
     if (act === 'rate') { inf.rxRateMlh = Number(body?.rxRateMlh); inf.baseRate = inf.rxRateMlh; rec(inf, 'RATE_CHANGED', `처방 유속 ${inf.rxRateMlh} mL/h`, uid); return done() }

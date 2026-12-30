@@ -55,15 +55,16 @@ export default function DemoPanel() {
       const el = e.target as HTMLElement | null
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
       if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+      if (document.querySelector('[data-modal]')) return          // 등록 · 처방 같은 대화상자 뒤에서 병동이 바뀌지 않게
       const now = demoControl.get()
-      const k = e.key.toLowerCase()
+      const k = e.code                                            // 글자 키는 자판 위치로 — 한글 입력 상태에서도 듣는다
       if (BY_KEY[e.key]) fire(BY_KEY[e.key], bed)
       else if (e.key === '[' || e.key === ']') {
         const list = ['', ...now.beds.map((b) => b.label)]
         setBed(list[(list.indexOf(bed) + (e.key === ']' ? 1 : list.length - 1)) % list.length])
-      } else if (k === 'a' && !e.shiftKey) { demoControl.setAuto(!now.auto); setMsg(now.auto ? '자동 재생을 껐습니다 — 시점표가 멈춥니다' : '자동 재생을 켰습니다') }
-      else if (k === 'h' && !e.shiftKey) setOpen((v) => !v)
-      else if (k === 'r' && e.shiftKey) restart()
+      } else if (k === 'KeyA' && !e.shiftKey) { demoControl.setAuto(!now.auto); setMsg(now.auto ? '자동 재생을 껐습니다 — 시점표가 멈춥니다' : '자동 재생을 켰습니다') }
+      else if (k === 'KeyH' && !e.shiftKey) setOpen((v) => !v)
+      else if (k === 'KeyR' && e.shiftKey) restart()
       else if (e.key === '?') { setOpen(true); setHelp((v) => !v) }
       else return
       e.preventDefault()
@@ -121,7 +122,7 @@ export default function DemoPanel() {
       {help && (
         <dl className="mt-3 grid gap-x-6 gap-y-1 rounded-lg bg-canvas p-3 text-xs text-sub sm:grid-cols-2">
           {SHORTCUTS.map(([k, v]) => <div key={k} className="flex gap-3"><dt className="tabular w-20 shrink-0 font-semibold text-ink">{k}</dt><dd>{v}</dd></div>)}
-          <p className="sm:col-span-2">패널을 접어 두어도 단축키는 듣습니다. 글자를 입력하는 칸 안에서는 듣지 않습니다.</p>
+          <p className="sm:col-span-2">패널을 접어 두어도 단축키는 듣습니다. 글자를 입력하는 칸 안이나 대화상자가 열려 있을 때는 듣지 않습니다.</p>
         </dl>
       )}
 
