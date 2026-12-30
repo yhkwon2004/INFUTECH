@@ -20,10 +20,10 @@ DROP_G = {10: 0.1, 15: 1 / 15, 20: 0.05, 60: 1 / 60}     # 점적 세트 [gtt/mL
 
 @dataclass
 class Event:
-    kind: str            # FREE_FLOW / OCCLUSION / TOUCH / BUMP / REMOVE
+    kind: str            # FREE_FLOW / OCCLUSION / TOUCH / BUMP / REMOVE / BACKFLOW / FORCE
     t0: int
     t1: int              # 끝(포함 안 함)
-    mag: float = 1.0     # 유속 배율 · 손 무게 · 진폭
+    mag: float = 1.0     # 유속 배율 · 손 무게 · 진폭 · 역류 속도[g/s] · 외력[g]
 
 
 @dataclass
@@ -48,6 +48,8 @@ def rate_profile(spec: ChannelSpec, n: int, rng) -> np.ndarray:
     for e in spec.events:
         if e.kind in ("FREE_FLOW", "OCCLUSION"):
             mult[e.t0:e.t1] = e.mag
+        elif e.kind == "BACKFLOW":                 # 역류 중에는 수액이 내려가지 않는다
+            mult[e.t0:e.t1] = 0.0
     return base * np.clip(mult, 0.0, None)
 
 
@@ -72,6 +74,10 @@ def channel_signal(spec: ChannelSpec, n: int, rng, bump: np.ndarray | None = Non
             w[e.t0:e.t1] += e.mag
         elif e.kind == "REMOVE":
             w[e.t0:e.t1] = 0.0
+        elif e.kind == "BACKFLOW":                 # 무게가 mag [g/s]로 도로 늘어난 뒤 유지
+            w += e.mag * np.clip(t - e.t0, 0, e.t1 - e.t0)
+        elif e.kind == "FORCE":                    # 줄 당김 · 기댐: 게이트(25 g)보다 작은 힘이 계속 걸림
+            w[e.t0:e.t1] += e.mag
     if bump is not None:
         w = w + bump
     return w + rng.normal(0, spec.noise_g, n)
