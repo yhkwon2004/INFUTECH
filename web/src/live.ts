@@ -46,7 +46,7 @@ export function connectLive() {
           // 실제 연결과 같다: 새 알림 · 반복 발생 · 미확인 승격(재알림) 때 소리가 난다
           if (a.status === 'OPEN' && (ev === 'created' || ev === 'repeat' || ev === 'escalated')) alarm(a)
         },
-        sync: (o) => { if (current()) useWard.getState().resync(o) },
+        sync: (o, change) => { if (current()) useWard.getState().resync(o, change) },
       })
     })
     stop = () => { cancelled = true; stopDemo?.() }

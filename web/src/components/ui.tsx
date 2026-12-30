@@ -1,5 +1,24 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+
+// Esc 는 가장 위에 뜬 창(모달 > 침상 상세) 하나만 닫는다
+const escStack: { close(): void }[] = []
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !escStack.length) return
+    e.preventDefault()
+    escStack[escStack.length - 1].close()
+  })
+}
+export function useEscape(onClose: () => void) {
+  const latest = useRef(onClose)
+  latest.current = onClose
+  useEffect(() => {
+    const entry = { close: () => latest.current() }
+    escStack.push(entry)
+    return () => { const k = escStack.indexOf(entry); if (k >= 0) escStack.splice(k, 1) }
+  }, [])
+}
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={`rounded-xl border border-line bg-white shadow-sm ${className}`}>{children}</section>
@@ -14,12 +33,13 @@ export function CardTitle({ children, right }: { children: ReactNode; right?: Re
 }
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose(): void; children: ReactNode; wide?: boolean }) {
+  useEscape(onClose)
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
-      <div className={`max-h-[92vh] w-full overflow-y-auto rounded-t-xl bg-white shadow-xl sm:rounded-xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`} onClick={(e) => e.stopPropagation()}>
+    <div data-modal className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`max-h-[92vh] w-full overflow-y-auto rounded-t-xl bg-white shadow-sm sm:rounded-xl ${wide ? 'max-w-3xl' : 'max-w-lg'}`} onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-6 py-4">
           <h3 className="text-base font-semibold">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-2 hover:bg-line/60" aria-label="닫기"><X size={20} /></button>
+          <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-lg hover:bg-line/60" aria-label="닫기" title="닫기 (Esc)"><X size={20} /></button>
         </div>
         <div className="p-6">{children}</div>
       </div>

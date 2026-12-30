@@ -39,6 +39,21 @@ export function ago(iso?: string) {
   if (s < 3600) return `${Math.floor(s / 60)}분 전`
   return `${Math.floor(s / 3600)}시간 전`
 }
+/** 경과 시간: 0:42 · 12:05 · 1:02:10 (알림이 뜬 뒤 흐른 시간처럼 초 단위로 읽어야 하는 값) */
+export function elapsed(iso: string | undefined, now = Date.now()) {
+  if (!iso) return ''
+  const s = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000))
+  const mm = Math.floor((s % 3600) / 60), ss = String(s % 60).padStart(2, '0')
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`
+}
+/** 걸린 시간: 32초 · 2분 5초 · 1시간 3분 */
+export function took(fromIso?: string, toIso?: string) {
+  if (!fromIso || !toIso) return ''
+  const s = Math.max(0, Math.round((new Date(toIso).getTime() - new Date(fromIso).getTime()) / 1000))
+  if (s < 60) return `${s}초`
+  if (s < 3600) return s % 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${Math.floor(s / 60)}분`
+  return `${Math.floor(s / 3600)}시간 ${Math.floor((s % 3600) / 60)}분`
+}
 export const age = (birth?: string) => (birth ? Math.floor((Date.now() - new Date(birth).getTime()) / 3.15576e10) : undefined)
 
 export const PHASE: Record<string, string> = { IDLE: '수액백 미감지', SETTLING: '안정화 중', CALIB: '기준 유속 측정 중', MONITOR: 'AI 감시 중' }
@@ -49,6 +64,16 @@ export function infusionState(i: InfusionView) {
   return hasReading(i) ? PHASE.MONITOR : '측정값 없음'
 }
 export const LABEL: Record<string, string> = { NORMAL: '정상', FREE_FLOW: '급속 의심', OCCLUSION: '폐색 의심' }
+/** 폴대 AI 의 판정 단계 (장치가 보내는 값 그대로는 화면에 내지 않는다) */
+export const FSM: Record<string, string> = { MONITOR: '감시 중', SUSPECT: '확인 중', ALARM: '경보 중', RECOVER: '회복 확인 중' }
+/** 처방 대비 측정 유속을 말로: "처방보다 61% 느림" · "처방보다 180% 빠름 (2.8배)" · "처방과 같음" */
+export function versusRx(flowMlh: number, rxMlh: number) {
+  const ratio = flowMlh / rxMlh
+  const pct = Math.round(Math.abs(ratio - 1) * 100)
+  if (pct < 1) return '처방과 같음'
+  if (ratio < 1) return flowMlh < 1 ? '흐름 멈춤' : `처방보다 ${pct}% 느림`
+  return `처방보다 ${pct}% 빠름${ratio >= 1.5 ? ` (${ratio.toFixed(1)}배)` : ''}`
+}
 export const RECORD: Record<string, string> = {
   PRESCRIBED: '처방', STARTED: '투여 시작', PAUSED: '일시중지', RESUMED: '재개', STOPPED: '중단', COMPLETED: '완료',
   RATE_CHANGED: '속도 변경', BAG_CHANGED: '백 교체', BAG_REMOVED: '수액백 미감지', MONITOR: 'AI 감시 시작', ALERT: '알림', ACK: '알림 확인',

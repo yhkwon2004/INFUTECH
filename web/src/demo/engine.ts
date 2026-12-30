@@ -15,8 +15,11 @@ import type { Alert, AlertEvent, World } from './world'
 export interface Emit {
   bed(b: BedView): void
   alert(a: AlertView, ev: AlertEvent): void
-  /** 시간을 건너뛰었거나 병동을 새로 만들었을 때: 화면이 들고 있던 것을 통째로 바꾼다 */
-  sync(o: Overview): void
+  /**
+   * 시간을 건너뛰었거나 병동을 새로 만들었을 때: 화면이 들고 있던 것을 통째로 바꾼다.
+   * fresh = 병동을 새로 만듦, shiftMs = 그 전의 모든 시각이 이만큼 과거로 밀림
+   */
+  sync(o: Overview, change?: { fresh?: boolean; shiftMs?: number }): void
 }
 
 const CATCH_UP_MAX_S = 900       // 탭이 오래 숨어 있었으면 15분만 따라잡고 나머지는 멈춰 있던 것으로 친다
@@ -98,14 +101,14 @@ export function flush() {
 }
 
 /** 화면 시각이 통째로 바뀌었을 때: 전체를 다시 보낸 뒤, 그 사이의 알림 변화를 알린다 (새 알림은 소리가 난다) */
-function sync() {
+function sync(change?: { fresh?: boolean; shiftMs?: number }) {
   const w = world
   if (!w) return
   const changes = coalesce(w)
   w.dirty.clear(); w.outbox.length = 0
   const e = emit
   if (e) {
-    e.sync(overview(w))
+    e.sync(overview(w), change)
     for (const [a, ev] of changes) e.alert(alertView(w, a), ev)
   }
   notify()
@@ -115,13 +118,18 @@ function loop() {
   const w = world
   if (!w || !emit) return                                 // 보는 화면이 없으면(로그아웃) 쉬고, 다시 연결되면 그동안을 따라잡는다
   const behind = Date.now() - (w.now - w.offset)
-  if (behind < -2000) { w.offset = w.now - Date.now(); sync(); return }   // 시계가 뒤로 감
+  if (behind < -2000) {                                    // 시계가 뒤로 감
+    const before = w.offset
+    w.offset = w.now - Date.now()
+    sync({ shiftMs: w.offset - before })
+    return
+  }
   let n = Math.floor(behind / 1000)
   if (n < 1) return
   if (n <= CATCH_UP_MAX_S) { run(n); flush(); return }
   w.offset -= (n - CATCH_UP_MAX_S) * 1000
   run(CATCH_UP_MAX_S)
-  sync()
+  sync({ shiftMs: -(n - CATCH_UP_MAX_S) * 1000 })
 }
 
 /** 화면 연결. 돌려주는 함수를 부르면 그 화면으로는 더 내보내지 않는다. */
@@ -159,7 +167,7 @@ export const demo = {
     director!.note(`시간 +${n >= 60 ? `${Math.round(n / 60)}분` : `${n}초`} 건너뜀`)
     run(n)
     w.offset += n * 1000
-    sync()
+    sync({ shiftMs: n * 1000 })
   },
   setAuto(on: boolean) {
     demoWorld()
@@ -170,8 +178,11 @@ export const demo = {
   setPatients(n: number) {
     demoWorld()
     settings!.patients = clampPatients(n); save()
-    build(); sync()
+    build(); sync({ fresh: true })
   },
   /** 병동을 처음 상태로 되돌린다 */
-  reset() { demoWorld(); build(); sync() },
+  reset() { demoWorld(); build(); sync({ fresh: true }) },
 }
+
+// 브라우저 콘솔 · 자동 화면 검사에서도 같은 조작을 할 수 있게 열어 둔다 (데모 빌드에만 있는 코드)
+if (typeof window !== 'undefined') (window as unknown as { __infuDemo?: typeof demo }).__infuDemo = demo

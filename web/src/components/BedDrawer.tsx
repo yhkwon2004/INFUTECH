@@ -1,29 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ChartRegion, InfusionCharts } from './ChartRegion'
 import { Battery, BatteryCharging, Brain, ClipboardCheck, Pause, Play, Plus, Square, Gauge, CheckCircle2, X } from 'lucide-react'
-import { api, post } from '../api'
-import { useWard } from '../store'
-import { age, clock, COLOR, eta, hasReading, infusionState, LABEL, RECORD, STATUS } from '../fmt'
-import { Btn, Field, input, Modal } from './ui'
+import { api, DEMO, post } from '../api'
+import { sortAlerts, useWard } from '../store'
+import { age, clock, eta, FSM, hasReading, infusionState, LABEL, RECORD, STATUS, versusRx } from '../fmt'
+import { Btn, Field, input, Modal, useEscape } from './ui'
 import AlertItem from './AlertItem'
 import PrescribeModal from './PrescribeModal'
+import Probs from './Probs'
 import type { InfusionView, RecordView, SamplePoint } from '../types'
 
-function Probs({ p }: { p?: number[] }) {
-  if (!p) return <span className="text-xs text-sub">AI 판정 대기</span>
-  const rows: [string, number, string][] = [['정상', p[0], 'bg-ok'], ['급속', p[1], 'bg-danger'], ['폐색', p[2], 'bg-danger']]
-  return (
-    <div className="space-y-1">
-      {rows.map(([l, v, c]) => (
-        <div key={l} className="flex items-center gap-2 text-xs">
-          <span className="w-8 text-sub">{l}</span>
-          <div className="h-1.5 flex-1 rounded-full bg-line/60"><div className={`h-full rounded-full ${c}`} style={{ width: `${v * 100}%` }} /></div>
-          <span className="tabular w-10 text-right text-sub">{(v * 100).toFixed(0)}%</span>
-        </div>
-      ))}
-    </div>
-  )
-}
+// 그래프 · 기록을 다시 읽는 주기. 데모 병동은 서버 부담이 없어 방금 일으킨 변화가 곧바로 보이게 짧게 둔다.
+const RELOAD_MS = DEMO ? 4000 : 20000
 
 function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): void }) {
   const [series, setSeries] = useState<SamplePoint[]>([])
@@ -32,17 +20,18 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
   const [rate, setRate] = useState(String(inf.rxRateMlh ?? ''))
   const [note, setNote] = useState('')
   const [err, setErr] = useState('')
+  const rev = useWard((s) => s.rev)
   const load = useCallback(() => {
     api<SamplePoint[]>(`/infusions/${inf.id}/series?minutes=180`).then(setSeries).catch(() => undefined)
     api<RecordView[]>(`/infusions/${inf.id}/records`).then(setRecords).catch(() => undefined)
   }, [inf.id])
-  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t) }, [load])
+  // rev: 화면 시각이 통째로 바뀌면(데모의 시간 건너뛰기) 바로 다시 읽는다. fsm: 경보 · 회복 순간의 기록도 바로 보이게.
+  useEffect(() => { load(); const t = setInterval(load, RELOAD_MS); return () => clearInterval(t) }, [load, rev, inf.fsm, inf.status])
 
   const act = async (path: string, body?: unknown) => {
     setErr('')
     try { await post(`/infusions/${inf.id}/${path}`, body); onChanged(); load() } catch (e) { setErr((e as Error).message) }
   }
-  const c = COLOR[inf.color]
   const measured = hasReading(inf)
   const active = ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(inf.status)
 
@@ -52,10 +41,11 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
         <div>
           <div className="text-xs font-semibold text-sub">CH{inf.channel} · {inf.status === 'RUNNING' && `${STATUS[inf.status]} · `}{infusionState(inf)}</div>
           <div className="mt-0.5 text-base font-semibold text-ink">{inf.drugName}</div>
-          <div className="text-sm text-sub">{inf.volumeMl} mL · {inf.rxRateMlh ? `처방 ${inf.rxRateMlh} mL/h` : '처방 유속 없음(자가측정)'} · {inf.dripSet} gtt/mL</div>
+          <div className="text-sm text-sub">{inf.volumeMl} mL · {inf.rxRateMlh ? `처방 ${inf.rxRateMlh} mL/h` : '처방 속도 미입력 (장치가 기준 속도 측정)'} · {inf.dripSet} gtt/mL</div>
         </div>
         <div className="text-right">
-          <div className={`tabular text-[28px] font-bold leading-none ${c.text}`}>{measured ? `${Math.round(inf.remainingPct)}%` : '—'}</div>
+          {/* 상태색은 카드 테두리 한 곳에만 — 숫자는 무채색 */}
+          <div className="tabular text-[28px] font-bold leading-none text-ink">{measured ? `${Math.round(inf.remainingPct)}%` : '—'}</div>
           <div className="tabular text-sm text-sub">{measured ? `${Math.round(inf.remainingMl)} mL · ${eta(inf)}` : '잔량 미측정'}</div>
         </div>
       </div>
@@ -65,11 +55,11 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
           <div className="text-xs text-sub">현재 유속</div>
           <div className="tabular text-base font-semibold text-ink">{measured && inf.flowMlh != null ? `${inf.flowMlh.toFixed(0)} mL/h` : '—'}</div>
           {measured && inf.rxRateMlh && inf.flowMlh != null && (
-            <div className="text-xs text-sub">처방 대비 {((inf.flowMlh / inf.rxRateMlh - 1) * 100).toFixed(0)}%</div>
+            <div className="text-xs text-sub">{versusRx(inf.flowMlh, inf.rxRateMlh)}</div>
           )}
         </div>
         <div className="rounded-lg bg-canvas p-3 sm:col-span-2">
-          <div className="mb-1 flex items-center gap-1.5 text-xs text-sub"><Brain size={14} />엣지 CNN 판정: <b className="text-ink">{measured && inf.label ? LABEL[inf.label] : '—'}</b>{measured && inf.fsm && ` · ${inf.fsm}`}</div>
+          <div className="mb-1 flex items-center gap-1.5 text-xs text-sub"><Brain size={14} />폴대 AI 판정: <b className="font-semibold text-ink">{measured && inf.label ? LABEL[inf.label] : '—'}</b>{measured && inf.fsm && ` · ${FSM[inf.fsm] ?? inf.fsm}`}</div>
           <Probs p={measured ? inf.probs : undefined} />
         </div>
       </div>
@@ -95,7 +85,7 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
       {err && <p className="mt-2 text-sm text-danger">{err}</p>}
 
       <div className="mt-4">
-        <div className="mb-2 text-sm font-semibold text-ink">간호 기록 (자동)</div>
+        <div className="mb-2 text-sm font-semibold text-ink">간호 기록</div>
         <div className="flex gap-2">
           <input className={input} placeholder="메모 입력 (예: 오심 호소, 속도 조절함)" value={note} onChange={(e) => setNote(e.target.value)} />
           <Btn className="shrink-0 whitespace-nowrap" onClick={() => { if (note.trim()) { act('notes', { kind: 'NOTE', text: note.trim() }); setNote('') } }}>기록</Btn>
@@ -130,22 +120,24 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
 export default function BedDrawer({ bedId, onClose }: { bedId: number; onClose(): void }) {
   const bed = useWard((s) => s.overview?.beds.find((b) => b.bedId === bedId))
   const [rx, setRx] = useState(false)
+  useEscape(onClose)
   if (!bed) return null
   const p = bed.patient
   const pole = bed.pole
+  // 아래쪽은 데모의 알림 재현 패널 높이만큼 비워 둔다 (--demo-bar-h, 패널이 없으면 0)
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="h-full w-full max-w-3xl overflow-y-auto bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-white px-6 py-4">
-          <div>
+    <div className="fixed inset-x-0 top-0 bottom-[var(--demo-bar-h,0px)] z-40 flex justify-end bg-black/30" onClick={onClose}>
+      <div role="dialog" aria-label={`${bed.label} 상세`} className="h-full w-full max-w-3xl overflow-y-auto border-l border-line bg-white shadow-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-4 sm:px-6">
+          <div className="min-w-0">
             <div className="text-sm text-sub">{bed.label} · {bed.statusText}</div>
-            <div className="text-xl font-bold text-ink">{p?.name ?? '빈 침상'}
+            <div className="text-2xl font-bold text-ink">{p?.name ?? '빈 침상'}
               {p && <span className="ml-2 text-base font-normal text-sub">{p.sex === 'F' ? '여' : p.sex === 'M' ? '남' : ''} {age(p.birthDate)}세 · 담당 {p.nurseName ?? '미지정'}</span>}
             </div>
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 hover:bg-line/60"><X /></button>
+          <button onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg hover:bg-line/60" aria-label="닫기" title="닫기 (Esc)"><X /></button>
         </div>
-        <div className="space-y-5 p-6">
+        <div className="space-y-5 p-4 sm:p-6">
           <div className="flex flex-wrap items-center gap-3 rounded-lg bg-canvas px-4 py-3 text-sm">
             <b>폴대</b>
             {pole ? (
@@ -158,7 +150,7 @@ export default function BedDrawer({ bedId, onClose }: { bedId: number; onClose()
               </>
             ) : <span className="text-sub">연결된 폴대 없음 — IV 폴대 메뉴에서 연결</span>}
           </div>
-          {bed.openAlerts.length > 0 && <div className="space-y-2">{bed.openAlerts.map((a) => <AlertItem key={a.id} a={a} />)}</div>}
+          {bed.openAlerts.length > 0 && <div className="space-y-2">{sortAlerts(bed.openAlerts).map((a) => <AlertItem key={a.id} a={a} />)}</div>}
           {bed.infusions.map((i) => <InfusionPanel key={i.id} inf={i} onChanged={() => undefined} />)}
           {p && (
             <button onClick={() => setRx(true)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line py-4 text-sm font-semibold text-brand hover:bg-brand-soft">

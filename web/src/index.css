@@ -25,8 +25,12 @@
 }
 
 html, body, #root { height: 100%; }
-body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; word-break: keep-all; overflow-wrap: anywhere; }
 
 @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(220 38 38 / .45) } 70% { box-shadow: 0 0 0 8px rgb(220 38 38 / 0) } 100% { box-shadow: 0 0 0 0 rgb(220 38 38 / 0) } }
 .pulse-red { animation: pulse-ring 1.8s infinite; }
+@keyframes siren { 0%, 100% { opacity: 1 } 50% { opacity: .45 } }
+.siren { animation: siren 1.2s ease-in-out infinite; }
 .tabular { font-variant-numeric: tabular-nums; }
+/* 움직임을 줄이도록 설정한 사용자에게는 깜빡임 없이 색만으로 알린다 */
+@media (prefers-reduced-motion: reduce) { .pulse-red, .siren { animation: none; } }
