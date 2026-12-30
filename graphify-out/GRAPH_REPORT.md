@@ -4,12 +4,12 @@
 - cluster-only mode — file stats not available
 
 ## Summary
-- 1700 nodes · 3669 edges · 129 communities (67 shown, 62 thin omitted)
+- 1700 nodes · 3668 edges · 129 communities (67 shown, 62 thin omitted)
 - Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 227 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `9fefa1dc`
+- Built from commit: `0248cb39`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -410,10 +410,10 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `infu_pole.ino` be split into smaller, more focused modules?**
   _Cohesion score 0.05134825014343087 - nodes in this community are weakly interconnected._
 - **Why does `MqttGateway` connect `steps` to `AppProperties`, `MqttGateway`, `InfusionService`, `DemoSeeder`, `login_screen.dart`, `PcCard.tsx`, `Pole`, `core.py`?**
-  _High betweenness centrality (0.028) - this node is a cross-community bridge._
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
 - **Should `AuthController` be split into smaller, more focused modules?**
   _Cohesion score 0.08148148148148149 - nodes in this community are weakly interconnected._
-- **Why does `AppProperties` connect `post` to `AuthController`, `AppProperties`, `WardService`, `steps`, `MqttGateway`, `PatientController`, `google_auth.dart`, `login_screen.dart`, `.overview`, `Pole`, `.bedViewForBed`, `core.py`?**
-  _High betweenness centrality (0.022) - this node is a cross-community bridge._
+- **Why does `AlertService` connect `MqttGateway` to `AppProperties`, `steps`, `BedDrawer.tsx`, `sim.py`, `InfusionService`, `DemoSeeder`, `PatientController`, `PcCard.tsx`, `ExampleInstrumentedTest.java`, `TelemetrySample`, `.alert`?**
+  _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `server.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07767722473604827 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07692307692307693 - nodes in this community are weakly interconnected._

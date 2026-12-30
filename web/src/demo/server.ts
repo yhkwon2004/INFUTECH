@@ -21,11 +21,11 @@ interface Patient { id: number; name: string; birthDate: string; sex: string; ph
 interface Inf {
   id: number; patientId: number; poleId: string; channel: number; drugName: string; volumeMl: number; rxRateMlh?: number; dripSet: number
   status: InfusionView['status']; startedAt?: number; remainingMl: number; baseRate: number; flow: number
-  anomaly?: 'FREE_FLOW' | 'OCCLUSION'; anomalyAt?: number; fsm: string; label: string; probs: number[]; recovering?: number; emptySince?: number
+  anomaly?: 'FREE_FLOW' | 'OCCLUSION' | 'BACKFLOW'; anomalyAt?: number; fsm: string; label: string; probs: number[]; recovering?: number; emptySince?: number
   series: SamplePoint[]; records: RecordView[]
 }
 interface Bed { id: number; label: string; room: string; position: number }
-interface Pole { id: string; bedId?: number; battery: number; usb: boolean; rssi: number; keyIssuedAt?: string }
+interface Pole { id: string; bedId?: number; battery: number; usb: boolean; rssi: number; keyIssuedAt?: string; fallenUntil?: number }
 interface Alert extends AlertView { infusionPk?: number }
 
 const nurses: Nurse[] = [
@@ -125,11 +125,13 @@ function bedView(b: Bed): BedView {
   else if (p && open.some((a) => a.type === 'NURSE_CALL') && rank[color] < 2) color = 'ORANGE'
   let statusText = '정상'
   if (!p) statusText = '빈 침상'
+  else if (open.some((a) => a.type === 'POLE_FALL')) statusText = '폴대 전도 의심'
   else if (list.some((i) => i.anomaly === 'FREE_FLOW' && i.fsm === 'ALARM')) statusText = '급속 의심'
+  else if (list.some((i) => i.anomaly === 'BACKFLOW' && i.fsm === 'ALARM')) statusText = '역류·외력 의심'
   else if (list.some((i) => i.anomaly === 'OCCLUSION' && i.fsm === 'ALARM')) statusText = '폐색 의심'
   else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
   else if (list.some((i) => i.remainingMl <= 10)) statusText = '소진 — 교체 필요'
-  else if (color === 'RED') statusText = '곧 교체 (10% 미만)'
+  else if (color === 'RED') statusText = '곧 교체 (잔량 부족)'
   else if (color === 'ORANGE') statusText = '교체 준비'
   else if (list.length === 0) statusText = '투여 없음'
   return {
@@ -153,6 +155,8 @@ function overview(): Overview {
 // ── 알림 ───────────────────────────────────────────────────────────────
 const TEXT: Record<string, [AlertView['severity'], string]> = {
   FREE_FLOW: ['EMERGENCY', '급속 주입 의심 — 줄 분리·클램프 풀림 확인'], OCCLUSION: ['EMERGENCY', '폐색 의심 — 라인 꺾임·막힘 확인'],
+  BACKFLOW: ['EMERGENCY', '역류·외력 의심 — 무게가 도로 늘어남, 수액백 높이·라인 당김 확인'],
+  POLE_FALL: ['EMERGENCY', '폴대 전도 의심 — 환자·폴대 확인'],
   EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 부족 (50 mL 이하) — 교체 준비'],
 }
 function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = {}) {
@@ -161,14 +165,14 @@ function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = 
   const n = nurses.find((x) => x.id === p.nurseId)
   const a: Alert = {
     id: ++seq, type, severity, status: 'OPEN', message: text + (inf ? ` · CH${inf.channel}` : ''), patientId: p.id, patientName: mask(p.name),
-    bedLabel: bedOf(p.bedId)?.label, infusionId: inf?.id, channel: inf?.channel, poleId: inf?.poleId, createdAt: iso(), updatedAt: iso(),
+    bedLabel: bedOf(p.bedId)?.label, infusionId: inf?.id, channel: inf?.channel, poleId: inf?.poleId ?? poles.find((x) => x.bedId === p.bedId)?.id, createdAt: iso(), updatedAt: iso(),
     occurrences: 1, escalationLevel: 0, assignedNurseId: n?.id, assignedNurseName: n?.name, ...extra,
   }
   alerts.unshift(a)
   inf?.records.push({ id: ++seq, ts: iso(), kind: 'ALERT', detail: a.message })
   emit.alert(a, 'created')
 }
-const PATTERN = { FREE_FLOW: '0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1', OCCLUSION: '0,0,0,0,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1' }
+const PATTERN: Record<string, string> = { FREE_FLOW: '0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1', OCCLUSION: '0,0,0,0,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1' }
 
 // ── 시뮬레이션 (2초마다) ────────────────────────────────────────────────
 type Emit = { bed(b: BedView): void; alert(a: AlertView, ev: string): void }
@@ -182,7 +186,16 @@ function tick() {
   const cyc = t % 270
   const byBed = (label: string) => patients.find((p) => bedOf(p.bedId)?.label === label)
   if (cyc > 20 && cyc < 26) { const p = byBed('301A-2'); if (p) raise('NURSE_CALL', p) }
-  for (const [label, kind, at] of [['301A-1', 'FREE_FLOW', 40], ['301A-2', 'OCCLUSION', 90]] as const) {
+  // 폴대 전도 (네 갈고리 무게로 판단): 40초 뒤 다시 세운 것으로 보고 해제
+  const fp = byBed('301A-1'); const fpole = fp && poles.find((x) => x.bedId === fp.bedId)
+  if (fp && fpole) {
+    if (cyc > 205 && cyc < 211 && !fpole.fallenUntil) { fpole.fallenUntil = now() + 40e3; raise('POLE_FALL', fp) }
+    if (fpole.fallenUntil && now() > fpole.fallenUntil) {
+      fpole.fallenUntil = undefined
+      alerts.filter((a) => a.type === 'POLE_FALL' && a.patientId === fp.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+    }
+  }
+  for (const [label, kind, at] of [['301A-1', 'FREE_FLOW', 40], ['301A-2', 'OCCLUSION', 90], ['301A-2', 'BACKFLOW', 150]] as const) {
     const p = byBed(label); const inf = p && infs.find((i) => i.patientId === p.id && i.status === 'RUNNING')
     if (inf && !inf.anomaly && cyc > at && cyc < at + 6 && !inf.recovering) { inf.anomaly = kind; inf.anomalyAt = now() }
   }
@@ -197,8 +210,21 @@ function tick() {
       }
     }
     if (inf.status !== 'RUNNING' || inf.remainingMl <= 0) { if (inf.status === 'RUNNING') inf.flow = 0; continue }
+    // 아무도 확인하지 않아도 데모가 다음 시나리오로 넘어가게: 경보 45초 뒤 간호사가 조치한 것으로 본다
+    if (inf.anomaly && inf.fsm === 'ALARM' && now() - (inf.anomalyAt ?? 0) > 45e3) {
+      inf.anomaly = undefined; inf.fsm = 'RECOVER'; inf.recovering = now() + 10e3
+      alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED' && ['FREE_FLOW', 'OCCLUSION', 'BACKFLOW'].includes(a.type))
+        .forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+    }
     const base = inf.baseRate * (1 + (Math.random() - 0.5) * 0.08)
-    if (inf.anomaly && !inf.recovering) {
+    if (inf.anomaly === 'BACKFLOW' && !inf.recovering) {
+      // 역류 · 외력: CNN 이 아니라 무게 규칙(무게가 도로 늘어난 채 5초 유지)으로 알린다
+      inf.flow = 0; inf.probs = [0.6, 0, 0.4]; inf.label = 'NORMAL'
+      const s = (now() - (inf.anomalyAt ?? now())) / 1000
+      if (s < 12) inf.remainingMl = Math.min(inf.volumeMl, inf.remainingMl + 0.4 * dt)
+      if (s > 8 && inf.fsm !== 'ALARM') { inf.fsm = 'ALARM'; raise('BACKFLOW', patients.find((x) => x.id === inf.patientId)!, inf) }
+      else if (inf.fsm !== 'ALARM') inf.fsm = 'SUSPECT'
+    } else if (inf.anomaly && !inf.recovering) {
       inf.flow = inf.anomaly === 'FREE_FLOW' ? inf.baseRate * 2.8 : inf.baseRate * 0.05
       const s = (now() - (inf.anomalyAt ?? now())) / 1000
       const p = Math.min(0.99, 0.2 + s / 15)
@@ -215,7 +241,7 @@ function tick() {
     }
     inf.remainingMl = Math.max(0, inf.remainingMl - (inf.flow * SPEED * dt) / 3600)
     const pt = patients.find((x) => x.id === inf.patientId)!
-    if (pct(inf) < 10 && inf.remainingMl > 10) raise('LOW', pt, inf)
+    if (inf.remainingMl <= Math.min(50, 0.25 * inf.volumeMl) && inf.remainingMl > 10) raise('LOW', pt, inf)
     if (inf.remainingMl <= 10) { raise('EMPTY', pt, inf); if (inf.remainingMl <= 0) inf.flow = 0 }
     const last = inf.series[inf.series.length - 1]
     if (!last || now() - Date.parse(last.ts) > 20e3) {
@@ -305,7 +331,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (r[2] === 'ack') {
       a.status = 'ACKED'; a.ackedAt = iso(); a.ackedByName = n.name
       const inf = infs.find((i) => i.id === a.infusionId)
-      if (inf && (a.type === 'FREE_FLOW' || a.type === 'OCCLUSION')) { inf.anomaly = undefined; inf.fsm = 'RECOVER'; inf.recovering = now() + 15e3; rec(inf, 'ACK', `${a.message} — 확인 · 조치`, uid) }
+      if (inf && (a.type === 'FREE_FLOW' || a.type === 'OCCLUSION' || a.type === 'BACKFLOW')) { inf.anomaly = undefined; inf.fsm = 'RECOVER'; inf.recovering = now() + 15e3; rec(inf, 'ACK', `${a.message} — 확인 · 조치`, uid) }
     }
     if (r[2] === 'assign') { a.assignedNurseId = n.id; a.assignedNurseName = n.name }
     if (r[2] === 'snooze') a.snoozedUntil = iso(now() + Number(body?.minutes ?? 5) * 60e3)
