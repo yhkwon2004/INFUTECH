@@ -9,7 +9,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b22abd2d`
+- Built from commit: `b0ed40e4`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -419,7 +419,7 @@ Nodes (3): app_secret, device_command, device_command_pending
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `WardService` connect `steps` to `api.dart`, `MqttGateway`, `Channel`, `PatientsPage.tsx`, `InfusionController`, `Patient`, `google_auth.dart`, `login_screen.dart`, `PcCard.tsx`, `Views`, `main`, `datasource`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **What connects `buf`, `fleet`, `buf` to the rest of the system?**
   _189 weakly-connected nodes found - possible missing edges._
 - **Should `infu_pole.ino` be split into smaller, more focused modules?**
@@ -428,7 +428,7 @@ _Questions this graph is uniquely positioned to answer:_
   _High betweenness centrality (0.019) - this node is a cross-community bridge._
 - **Should `AuthController` be split into smaller, more focused modules?**
   _Cohesion score 0.05926251097453907 - nodes in this community are weakly interconnected._
-- **Why does `RecordRepo` connect `steps` to `api.dart`, `Channel`, `sim.py`, `google_auth.dart`, `Views`?**
+- **Why does `Alert` connect `TelemetrySample` to `steps`, `Channel`, `PatientsPage.tsx`, `BedDrawer.tsx`, `.of`, `PcCard.tsx`, `ApiExceptionHandler.java`, `datasource`, `analysis_options.yaml`?**
   _High betweenness centrality (0.018) - this node is a cross-community bridge._
 - **Should `server.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.0784313725490196 - nodes in this community are weakly interconnected._
