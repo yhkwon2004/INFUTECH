@@ -11,7 +11,9 @@ export const COLOR: Record<Color, { ring: string; bg: string; text: string; bar:
 export function eta(iso?: string) {
   if (!iso) return '—'
   const m = Math.round((new Date(iso).getTime() - Date.now()) / 60000)
-  if (m <= 0) return '곧 종료'
+  const sec = Math.round((new Date(iso).getTime() - Date.now()) / 1000)
+  if (sec <= 0) return '곧 종료'
+  if (sec < 600) return `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초 후`      // 10분 안쪽은 초까지
   if (m < 60) return `${m}분 후`
   return `${Math.floor(m / 60)}시간 ${m % 60}분 후`
 }

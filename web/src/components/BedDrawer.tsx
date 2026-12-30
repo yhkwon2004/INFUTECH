@@ -55,15 +55,15 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
           <div className="text-sm text-sub">{inf.volumeMl} mL · {inf.rxRateMlh ? `처방 ${inf.rxRateMlh} mL/h` : '처방 유속 없음(자가측정)'} · {inf.dripSet} gtt/mL</div>
         </div>
         <div className="text-right">
-          <div className={`tabular text-[28px] font-bold leading-none ${c.text}`}>{Math.round(inf.remainingPct)}%</div>
-          <div className="tabular text-sm text-sub">{inf.remainingMl != null ? `${Math.round(inf.remainingMl)} mL` : '—'} · {eta(inf.etaAt)}</div>
+          <div className={`tabular text-[28px] font-bold leading-none ${c.text}`}>{inf.remainingPct.toFixed(1)}%</div>
+          <div className="tabular text-sm text-sub">{inf.remainingMl != null ? `${inf.remainingMl.toFixed(1)} mL` : '—'} · {eta(inf.etaAt)}</div>
         </div>
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg bg-canvas p-3">
           <div className="text-xs text-sub">현재 유속</div>
-          <div className="tabular text-base font-semibold text-ink">{inf.flowMlh != null ? `${inf.flowMlh.toFixed(0)} mL/h` : '—'}</div>
+          <div className="tabular text-base font-semibold text-ink">{inf.flowMlh != null ? `${inf.flowMlh.toFixed(1)} mL/h` : '—'}</div>
           {inf.rxRateMlh && inf.flowMlh != null && (
             <div className="text-xs text-sub">처방 대비 {((inf.flowMlh / inf.rxRateMlh - 1) * 100).toFixed(0)}%</div>
           )}

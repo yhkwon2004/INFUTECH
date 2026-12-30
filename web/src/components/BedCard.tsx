@@ -43,7 +43,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
             <div key={i.id}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="truncate text-ink"><span className="text-sub">CH{i.channel}</span> {i.drugName}</span>
-                <span className="tabular shrink-0 font-semibold text-ink">{Math.round(pct)}%</span>
+                <span className="tabular shrink-0 font-semibold text-ink">{pct.toFixed(1)}%</span>
               </div>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-line/70">
                 <div className={`h-full rounded-full ${ic.bar} transition-all duration-700`} style={{ width: `${pct}%` }} />
@@ -53,7 +53,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
                   {i.status !== 'RUNNING' ? STATUS[i.status] : i.phase !== 'MONITOR' ? PHASE[i.phase ?? ''] ?? '대기'
                     : `${i.flowMlh?.toFixed(0) ?? '—'} mL/h${i.label && i.label !== 'NORMAL' ? ` · ${LABEL[i.label]}` : ''}`}
                 </span>
-                <span>{i.remainingMl != null ? `${Math.round(i.remainingMl)} mL · ` : ''}{eta(i.etaAt)}</span>
+                <span>{i.remainingMl != null ? `${i.remainingMl.toFixed(1)} mL · ` : ''}{eta(i.etaAt)}</span>
               </div>
             </div>
           )
