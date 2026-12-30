@@ -102,6 +102,11 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 - 직접 빌드: `cd dashboard-app && npm ci && npx cap sync android && cd android && ./gradlew assembleRelease`
 - 다른 주소를 열려면 `dashboard-app/capacitor.config.json`의 `server.url`을 바꿉니다.
 
+### 환자 바로 보기 QR (설치 없이)
+
+- 대시보드 **환자 목록 → 바로 보기 QR**을 환자 휴대폰 카메라로 찍으면 앱 설치 · 로그인 없이 자기 수액 화면이 열립니다 (남은 양 · 끝나는 시간 · 간호사 호출).
+- 72시간 동안, 입원 중에만 열립니다. 인쇄해서 침상에 둘 수도 있습니다. 자세한 내용은 [`docs/DEPLOY.md`](docs/DEPLOY.md#환자-바로-보기-qr).
+
 ### 환자 앱 (MEDIPOLE)
 
 - 설치 페이지: 대시보드 주소 뒤에 `/app` (예: https://infutech-demo.vercel.app/app). 로그인 없이 열립니다.

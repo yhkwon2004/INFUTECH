@@ -288,8 +288,31 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (!id) throw new DemoError(409, '이 구글 계정은 아직 연결되지 않았습니다', { error: 'NOT_LINKED', email: g })
     return session(nurses.find((n) => n.id === id)!)
   }
+  // 환자 바로 보기 (QR): 토큰 demo.p.{환자 id} — 그 환자의 상태 조회 · 간호사 호출만
+  if (p.startsWith('/me/')) {
+    const pt = token?.startsWith('demo.p.') ? patients.find((x) => x.id === Number(token.slice(7)) && x.bedId) : undefined
+    if (!pt) throw new DemoError(401, '링크가 만료되었거나 올바르지 않습니다')
+    if (p === '/me/status') {
+      const list = infs.filter((i) => i.patientId === pt.id && i.status !== 'COMPLETED' && i.status !== 'STOPPED')
+      const open = alerts.filter((a) => a.patientId === pt.id && a.status === 'OPEN')
+      const rank: Record<Color, number> = { EMPTY: -1, GRAY: 0, GREEN: 1, ORANGE: 2, RED: 3 }
+      let color: Color = 'GRAY'
+      for (const i of list) if (rank[infColor(i)] > rank[color]) color = infColor(i)
+      if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
+      const friendlyText = list.length === 0 ? '처방 대기 중' : open.some((a) => a.type === 'NURSE_CALL') || color === 'RED' ? '간호사가 곧 방문합니다'
+        : color === 'ORANGE' ? '곧 교체 시간입니다' : '순조롭게 투여 중 ✓'
+      return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: true, serverTime: iso() }
+    }
+    if (p === '/me/call-nurse' && method === 'POST') { raise('NURSE_CALL', pt); return { message: '간호사에게 알렸어요. 곧 방문합니다.' } }
+    return notFound()
+  }
   need()
   const uid = ctx.user!.id
+  let ql = m(/^\/patients\/(\d+)\/quick-link$/)
+  if (ql && method === 'POST') {
+    const pt = patients.find((x) => x.id === Number(ql![1]) && x.bedId) ?? notFound()
+    return { token: `demo.p.${pt!.id}`, path: '/p', expiresAt: iso(now() + 72 * 3600e3), hours: 72 }
+  }
   if (p === '/auth/links') return [...links].filter(([, v]) => v === uid).map(([email]) => ({ provider: 'GOOGLE', email, linkedAt: iso() }))
   if (p === '/auth/links/google' && method === 'POST') { const g = String(body?.credential); for (const [k, v] of links) if (v === uid) links.delete(k); links.set(g, uid); saveLinks(); return { provider: 'GOOGLE', email: g } }
   if (p === '/auth/links/google' && method === 'DELETE') { for (const [k, v] of links) if (v === uid) links.delete(k); saveLinks(); return undefined }

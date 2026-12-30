@@ -11,6 +11,7 @@ import AlertsPage from './pages/AlertsPage'
 import StatsPage from './pages/StatsPage'
 import SettingsPage from './pages/SettingsPage'
 import AppDownload from './pages/AppDownload'
+import PatientLive from './pages/PatientLive'
 
 export default function App() {
   const token = useAuth((s) => s.token)
@@ -18,6 +19,7 @@ export default function App() {
     if (token) connectLive(); else disconnectLive()
   }, [token])
   // 환자 앱 설치 페이지는 로그인 없이 연다
+  if (location.pathname === '/p') return <PatientLive />                    // 환자 바로 보기 (QR)
   if (location.pathname === '/app') return <AppDownload />
   if (location.pathname === '/app/dashboard') return <AppDownload kind="nurse" />
   if (!token) return <Login />
