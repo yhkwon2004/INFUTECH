@@ -9,6 +9,8 @@
 [![소개 영상](docs/media/infutech-intro-poster.jpg)](docs/media/infutech-intro.mp4)
 
 - **데모 대시보드** (서버 없이 브라우저 안 가상 병동): https://infutech-demo.vercel.app — 사번 `N1001` / `infu1234`
+  데모의 무게와 상태는 수액 무게 시뮬레이션 데이터셋(10초 간격 CSV)에서 뽑은 구간을 10배속으로 재생합니다 (`web/src/demo/traces.json`, 추출: `tools/demo-data/build_traces.py`).
+  5분 주기: 호출(20초) → 과속(30초) → 막힘(80초) → 흔들림(135초) → 라인 당김(175초) → 저속(205초) → 센서 오류(255초). 데이터셋은 전부 가상 데이터입니다.
 - **실데이터 대시보드**: https://infutech-dashboard.vercel.app → 서버 https://infutech-server.vercel.app (Supabase DB). 계정 · 설정은 [`docs/DEPLOY.md`](docs/DEPLOY.md)
 - `main`에 push하면 바뀐 폴더의 Vercel 프로젝트만 자동으로 다시 배포됩니다.
 

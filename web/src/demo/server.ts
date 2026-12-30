@@ -5,12 +5,37 @@
  * 시연 환자 2명. 시나리오(반복): 20초 환자 호출(301A-2) → 40초 급속 의심(301A-1) → 90초 폐색 의심(301A-2).
  * 경보는 '확인 · 조치'를 누르면 회복으로 넘어가고, 약 4분 뒤 다시 일어난다.
  */
+import TRACES from './traces.json'
 import type { AlertView, BedView, Color, InfusionView, NurseView, Overview, PatientView, RecordView, SamplePoint, Workload } from '../types'
 
 export class DemoError extends Error {
   constructor(public status: number, message: string, public body?: Record<string, unknown>) { super(message) }
 }
 
+// ── CSV 재생 ───────────────────────────────────────────────────────────
+// 데모의 무게 · 상태는 수액 무게 시뮬레이션 데이터셋(10초 간격 CSV)에서 뽑은 구간(traces.json)을 그대로 재생한다.
+// 1초에 한 행(= 데이터 10초)씩 읽으므로 화면은 실제의 10배속이다. 구간을 다시 뽑으려면 tools/demo-data/build_traces.py.
+type Kind = keyof typeof TRACES.segments
+interface Seg { kind: string; session: string; rxMlh: number; density: number; w: (number | null)[]; label: string[] }
+interface Play { seg: Seg; i: number; w0: number; base: number; abs?: number }
+type Anomaly = 'FREE_FLOW' | 'OCCLUSION' | 'BACKFLOW' | 'RATE_DEVIATION' | 'SENSOR_FAULT'
+const SEG = TRACES.segments as unknown as Record<Kind, Seg>
+/** 데이터셋 상태 라벨 → 데모 알림 유형 (흔들림은 알림 없이 '보정 중' 표시, 잔량 부족 · 완료는 잔량 규칙이 처리) */
+const LABEL_ALERT: Record<string, Anomaly | undefined> = {
+  fast_flow: 'FREE_FLOW', occlusion: 'OCCLUSION', line_pull: 'BACKFLOW', slow_flow: 'RATE_DEVIATION', sensor_error: 'SENSOR_FAULT',
+}
+/** 모의 상황 시점 (5분 주기, 초). 침상 · 채널마다 겹치지 않게 놓고, 한 상황이 끝나 정상으로 돌아온 뒤 다음 상황이 시작한다. */
+const CYCLE = 300
+const SCHEDULE: { at: number; bed: string; ch: number; kind: Kind }[] = [
+  { at: 30, bed: '301A-1', ch: 1, kind: 'fast_flow' },       //  30~ 67초  과속 (조절기 풀림)
+  { at: 80, bed: '301A-2', ch: 1, kind: 'occlusion' },       //  80~125초  막힘
+  { at: 135, bed: '301A-1', ch: 1, kind: 'sway' },           // 135~169초  흔들림 (알림 없음, 보정 표시)
+  { at: 175, bed: '301A-2', ch: 1, kind: 'line_pull' },      // 175~198초  라인 당김
+  { at: 205, bed: '301A-1', ch: 1, kind: 'slow_flow' },      // 205~248초  저속
+  { at: 255, bed: '301A-2', ch: 1, kind: 'sensor_error' },   // 255~283초  센서 오류
+]
+const GATE_ML = 20                     // 한 행에 잔량이 이만큼 튀면(당김 · 큰 흔들림) 그 값은 버린다 — 장치의 이상치 게이트와 같은 역할
+const CONFIRM = 3                      // 같은 라벨이 3행(데이터 30초) 이어지면 알림 · 해제
 const SPEED = 10                       // 잔량이 실제보다 10배 빨리 줄어 화면 변화가 보이게
 const now = () => Date.now()
 const iso = (t = now()) => new Date(t).toISOString()
@@ -21,7 +46,7 @@ interface Patient { id: number; name: string; birthDate: string; sex: string; ph
 interface Inf {
   id: number; patientId: number; poleId: string; channel: number; drugName: string; volumeMl: number; rxRateMlh?: number; dripSet: number
   status: InfusionView['status']; startedAt?: number; remainingMl: number; baseRate: number; flow: number
-  anomaly?: 'FREE_FLOW' | 'OCCLUSION' | 'BACKFLOW'; anomalyAt?: number; fsm: string; label: string; probs: number[]; recovering?: number; emptySince?: number
+  anomaly?: Anomaly; fsm: string; play?: Play; hist: number[]; csvLabel: string; labelRun: number; normalRun: number; sway?: boolean; label: string; probs: number[]; recovering?: number; emptySince?: number
   series: SamplePoint[]; records: RecordView[]
 }
 interface Bed { id: number; label: string; room: string; position: number }
@@ -65,7 +90,7 @@ rx.forEach((list: [string, number, number | undefined, number, number][], pi: nu
   const inf: Inf = {
     id: infs.length + 1, patientId: pi + 1, poleId: poles[pi].id, channel: c + 1, drugName, volumeMl, rxRateMlh, dripSet,
     status: 'RUNNING', startedAt: now() - 3 * 3600e3, remainingMl: volumeMl * frac, baseRate, flow: baseRate,
-    fsm: 'MONITOR', label: 'NORMAL', probs: [0.98, 0.01, 0.01], series: [], records: [],
+    fsm: 'MONITOR', label: 'NORMAL', probs: [0.98, 0.01, 0.01], series: [], records: [], hist: [], csvLabel: 'normal', labelRun: 0, normalRun: 0,
   }
   // 지난 90분 기록 (1분 간격)
   for (let m = 90; m >= 1; m--) {
@@ -122,17 +147,20 @@ function bedView(b: Bed): BedView {
   const rank: Record<Color, number> = { EMPTY: -1, GREEN: 0, GRAY: 1, ORANGE: 2, RED: 3 }
   for (const i of list.filter(active)) if (rank[infColor(i)] > rank[color]) color = infColor(i)
   if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
-  else if (p && open.some((a) => a.type === 'NURSE_CALL') && rank[color] < 2) color = 'ORANGE'
+  else if (p && open.some((a) => a.severity === 'WARNING') && rank[color] < 2) color = 'ORANGE'
   let statusText = '정상'
   if (!p) statusText = '빈 침상'
   else if (open.some((a) => a.type === 'POLE_FALL')) statusText = '폴대 전도 의심'
   else if (list.some((i) => i.anomaly === 'FREE_FLOW' && i.fsm === 'ALARM')) statusText = '급속 의심'
   else if (list.some((i) => i.anomaly === 'BACKFLOW' && i.fsm === 'ALARM')) statusText = '역류·외력 의심'
   else if (list.some((i) => i.anomaly === 'OCCLUSION' && i.fsm === 'ALARM')) statusText = '폐색 의심'
+  else if (list.some((i) => i.anomaly === 'SENSOR_FAULT')) statusText = '센서 이상'
+  else if (list.some((i) => i.anomaly === 'RATE_DEVIATION')) statusText = '속도 느림'
   else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
   else if (list.some((i) => i.remainingMl <= 10)) statusText = '소진 — 교체 필요'
   else if (color === 'RED') statusText = '곧 교체 (잔량 부족)'
   else if (color === 'ORANGE') statusText = '교체 준비'
+  else if (list.some((i) => i.sway)) statusText = '흔들림 감지 · 보정 중'
   else if (list.length === 0) statusText = '투여 없음'
   return {
     bedId: b.id, label: b.label, room: b.room, position: b.position, patient: p ? patientView(p) : undefined,
@@ -157,6 +185,7 @@ const TEXT: Record<string, [AlertView['severity'], string]> = {
   FREE_FLOW: ['EMERGENCY', '급속 주입 의심 — 줄 분리·클램프 풀림 확인'], OCCLUSION: ['EMERGENCY', '폐색 의심 — 라인 꺾임·막힘 확인'],
   BACKFLOW: ['EMERGENCY', '역류·외력 의심 — 무게가 도로 늘어남, 수액백 높이·라인 당김 확인'],
   POLE_FALL: ['EMERGENCY', '폴대 전도 의심 — 환자·폴대 확인'],
+  RATE_DEVIATION: ['WARNING', '처방 대비 투여 속도 불일치 (느림)'], SENSOR_FAULT: ['WARNING', '로드셀 센서 이상 — 감시 중단, 장치 점검'],
   EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 부족 (50 mL 이하) — 교체 준비'],
 }
 function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = {}) {
@@ -172,90 +201,102 @@ function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = 
   inf?.records.push({ id: ++seq, ts: iso(), kind: 'ALERT', detail: a.message })
   emit.alert(a, 'created')
 }
-const PATTERN: Record<string, string> = { FREE_FLOW: '0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1', OCCLUSION: '0,0,0,0,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1' }
 
 // ── 시뮬레이션 (2초마다) ────────────────────────────────────────────────
 type Emit = { bed(b: BedView): void; alert(a: AlertView, ev: string): void }
 const emit: Emit = { bed: () => undefined, alert: () => undefined }
 let started = 0
-let lastTick = now()
+function startSeg(inf: Inf, kind: Kind, abs?: number) {
+  const seg = SEG[kind]
+  inf.play = { seg, i: 0, w0: seg.w.find((x) => x != null) ?? 0, base: inf.remainingMl, abs }
+}
+const resolveFor = (inf: Inf, types: string[]) =>
+  alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED' && types.includes(a.type)).forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+
 function tick() {
-  const t = (now() - started) / 1000
-  const dt = (now() - lastTick) / 1000; lastTick = now()
-  // 시나리오 (4분 30초 주기)
-  const cyc = t % 270
+  const cyc = Math.floor((now() - started) / 1000) % CYCLE
   const byBed = (label: string) => patients.find((p) => bedOf(p.bedId)?.label === label)
-  if (cyc > 20 && cyc < 26) { const p = byBed('301A-2'); if (p) raise('NURSE_CALL', p) }
-  // 폴대 전도 (네 갈고리 무게로 판단): 40초 뒤 다시 세운 것으로 보고 해제
-  const fp = byBed('301A-1'); const fpole = fp && poles.find((x) => x.bedId === fp.bedId)
-  if (fp && fpole) {
-    if (cyc > 205 && cyc < 211 && !fpole.fallenUntil) { fpole.fallenUntil = now() + 40e3; raise('POLE_FALL', fp) }
-    if (fpole.fallenUntil && now() > fpole.fallenUntil) {
-      fpole.fallenUntil = undefined
-      alerts.filter((a) => a.type === 'POLE_FALL' && a.patientId === fp.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
-    }
-  }
-  for (const [label, kind, at] of [['301A-1', 'FREE_FLOW', 40], ['301A-2', 'OCCLUSION', 90], ['301A-2', 'BACKFLOW', 150]] as const) {
-    const p = byBed(label); const inf = p && infs.find((i) => i.patientId === p.id && i.status === 'RUNNING')
-    if (inf && !inf.anomaly && cyc > at && cyc < at + 6 && !inf.recovering) { inf.anomaly = kind; inf.anomalyAt = now() }
+  if (cyc === 20) { const p = byBed('301A-2'); if (p) raise('NURSE_CALL', p) }
+  // 아무도 확인하지 않은 호출은 40초 뒤 간호사가 다녀간 것으로 보고 닫는다 (데모가 다음 상황으로 넘어가게)
+  alerts.filter((a) => a.type === 'NURSE_CALL' && a.status !== 'RESOLVED' && now() - Date.parse(a.createdAt) > 40e3)
+    .forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+  // 모의 상황: 정해진 시점에 그 채널이 정상 구간을 재생 중이면 사건 구간으로 바꾼다
+  for (const sc of SCHEDULE) {
+    if (cyc !== sc.at) continue
+    const p = byBed(sc.bed); const inf = p && infs.find((i) => i.patientId === p.id && i.channel === sc.ch && i.status === 'RUNNING')
+    if (inf && inf.remainingMl > 60 && (!inf.play || inf.play.seg.kind === 'normal') && !inf.anomaly) startSeg(inf, sc.kind)
   }
   for (const inf of infs) {
     // 데모가 오래 켜져 있어도 병동이 비지 않게: 소진 60초 뒤 간호사가 새 백으로 교체
     if (inf.status === 'RUNNING' && inf.remainingMl <= 10) {
       inf.emptySince ??= now()
       if (now() - inf.emptySince > 60e3) {
-        inf.remainingMl = inf.volumeMl; inf.emptySince = undefined; inf.fsm = 'MONITOR'
+        inf.remainingMl = inf.volumeMl; inf.emptySince = undefined; inf.fsm = 'MONITOR'; inf.play = undefined; inf.hist = []
         inf.records.push({ id: ++seq, ts: iso(), kind: 'BAG_CHANGED', detail: `새 백 교체 (CH${inf.channel})` })
         alerts.filter((a) => a.infusionId === inf.id && a.status === 'OPEN').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
       }
     }
-    if (inf.status !== 'RUNNING' || inf.remainingMl <= 0) { if (inf.status === 'RUNNING') inf.flow = 0; continue }
-    // 아무도 확인하지 않아도 데모가 다음 시나리오로 넘어가게: 경보 45초 뒤 간호사가 조치한 것으로 본다
-    if (inf.anomaly && inf.fsm === 'ALARM' && now() - (inf.anomalyAt ?? 0) > 45e3) {
-      inf.anomaly = undefined; inf.fsm = 'RECOVER'; inf.recovering = now() + 10e3
-      alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED' && ['FREE_FLOW', 'OCCLUSION', 'BACKFLOW'].includes(a.type))
-        .forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+    if (inf.status !== 'RUNNING') continue
+    const rx = inf.rxRateMlh ?? inf.baseRate
+    // 재생할 구간 고르기: 끝나면 정상 구간으로, 잔량이 적어지면 '잔량 부족 → 투여 완료' 구간으로 (이 구간은 무게를 그대로 잔량으로 쓴다)
+    const end = SEG.low_then_complete
+    const empty = end.w[end.w.length - 1] ?? 0, startMl = ((end.w[0] ?? 0) - empty) / end.density
+    const idle = !inf.play || inf.play.i >= inf.play.seg.w.length
+    if (inf.play?.seg !== end && inf.remainingMl <= startMl && inf.remainingMl > 0.5 && (idle || inf.play?.seg.kind === 'normal')) startSeg(inf, 'low_then_complete', empty)
+    else if (idle) {
+      if (inf.remainingMl > 0.5) startSeg(inf, rx >= 100 ? 'normal_120' : 'normal_80')
+      else { inf.flow = 0; continue }
     }
-    const base = inf.baseRate * (1 + (Math.random() - 0.5) * 0.08)
-    if (inf.anomaly === 'BACKFLOW' && !inf.recovering) {
-      // 역류 · 외력: CNN 이 아니라 무게 규칙(무게가 도로 늘어난 채 5초 유지)으로 알린다
-      inf.flow = 0; inf.probs = [0.6, 0, 0.4]; inf.label = 'NORMAL'
-      const s = (now() - (inf.anomalyAt ?? now())) / 1000
-      if (s < 12) inf.remainingMl = Math.min(inf.volumeMl, inf.remainingMl + 0.4 * dt)
-      if (s > 8 && inf.fsm !== 'ALARM') { inf.fsm = 'ALARM'; raise('BACKFLOW', patients.find((x) => x.id === inf.patientId)!, inf) }
-      else if (inf.fsm !== 'ALARM') inf.fsm = 'SUSPECT'
-    } else if (inf.anomaly && !inf.recovering) {
-      inf.flow = inf.anomaly === 'FREE_FLOW' ? inf.baseRate * 2.8 : inf.baseRate * 0.05
-      const s = (now() - (inf.anomalyAt ?? now())) / 1000
-      const p = Math.min(0.99, 0.2 + s / 15)
-      inf.probs = inf.anomaly === 'FREE_FLOW' ? [1 - p, p, 0] : [1 - p, 0, p]
-      inf.label = p > 0.5 ? inf.anomaly : 'NORMAL'
-      if (s > 14 && inf.fsm !== 'ALARM') {
-        inf.fsm = 'ALARM'
-        const pt = patients.find((x) => x.id === inf.patientId)!
-        raise(inf.anomaly, pt, inf, { pFreeFlow: inf.probs[1], pOcclusion: inf.probs[2], serverLabel: inf.anomaly, pattern: PATTERN[inf.anomaly] })
-      } else if (inf.fsm !== 'ALARM') inf.fsm = p > 0.5 ? 'SUSPECT' : 'MONITOR'
-    } else {
-      inf.flow = base; inf.probs = [0.98, 0.01, 0.01]; inf.label = 'NORMAL'
-      if (inf.recovering && now() > inf.recovering) { inf.recovering = undefined; inf.fsm = 'MONITOR'; inf.records.push({ id: ++seq, ts: iso(), kind: 'RECOVERED', detail: '유속 패턴 정상 회복' }) }
+    const pl = inf.play!, w = pl.seg.w[pl.i], lab = pl.seg.label[pl.i]; pl.i++
+    // 무게 → 잔량: 구간 시작 무게 대비 줄어든 양을 이 처방 속도에 맞춰 환산. 1초(1행) 값은 흔들림이 섞여 있어 중앙값 3개 + 지수평균으로 거른다.
+    if (w != null) {
+      const meas = pl.abs != null ? Math.max(0, (w - pl.abs) / pl.seg.density) : pl.base - ((pl.w0 - w) / pl.seg.density) * (rx / pl.seg.rxMlh)
+      const jump = pl.abs == null && pl.i > 1 && Math.abs(meas - inf.remainingMl) > GATE_ML
+      inf.hist.push(jump ? inf.remainingMl : meas); if (inf.hist.length > 12) inf.hist.shift()
+      const m3 = inf.hist.slice(-3).sort((x, y) => x - y)[Math.floor(Math.min(3, inf.hist.length) / 2)]
+      const prev = inf.remainingMl
+      inf.remainingMl = Math.max(0, Math.min(inf.volumeMl, pl.i === 1 || pl.abs != null && pl.i <= 3 ? m3 : prev + 0.5 * (m3 - prev)))
+      // 유속: 최근 6행(데이터 1분)의 잔량 기울기 [mL/h]
+      const n = Math.min(6, inf.hist.length - 1)
+      if (n >= 2 && lab !== 'sway' && lab !== 'line_pull') { const f = ((inf.hist[inf.hist.length - 1 - n] - inf.hist[inf.hist.length - 1]) / (n * TRACES.meta.rowSec)) * 3600; inf.flow = Math.max(0, 0.6 * inf.flow + 0.4 * f) }
     }
-    inf.remainingMl = Math.max(0, inf.remainingMl - (inf.flow * SPEED * dt) / 3600)
+    // 상태: 데이터셋의 상태 라벨을 따른다. 같은 라벨이 CONFIRM 행 이어지면 알림, 정상이 CONFIRM 행 이어지면 해제
+    inf.labelRun = lab === inf.csvLabel ? inf.labelRun + 1 : 1; inf.csvLabel = lab
+    inf.normalRun = lab === 'normal' ? inf.normalRun + 1 : 0
+    const want = LABEL_ALERT[lab]
     const pt = patients.find((x) => x.id === inf.patientId)!
+    inf.sway = lab === 'sway'
+    if (want && inf.labelRun >= CONFIRM && inf.anomaly !== want) {
+      inf.anomaly = want
+      const ratio = Math.round((100 * inf.flow) / rx)
+      const emergency = want === 'FREE_FLOW' || want === 'OCCLUSION' || want === 'BACKFLOW'
+      if (emergency) inf.fsm = 'ALARM'
+      raise(want, pt, inf, want === 'FREE_FLOW' || want === 'OCCLUSION' || want === 'RATE_DEVIATION' ? { message: `${TEXT[want][1]} · CH${inf.channel} · 유속 처방의 ${ratio}%` } : {})
+    } else if (want && inf.fsm !== 'ALARM' && inf.anomaly !== want) inf.fsm = 'SUSPECT'
+    if (inf.normalRun >= CONFIRM && (inf.anomaly || inf.fsm !== 'MONITOR')) {
+      if (inf.anomaly) inf.records.push({ id: ++seq, ts: iso(), kind: 'RECOVERED', detail: '무게 변화가 정상으로 돌아옴' })
+      resolveFor(inf, ['FREE_FLOW', 'OCCLUSION', 'BACKFLOW', 'RATE_DEVIATION', 'SENSOR_FAULT'])
+      inf.anomaly = undefined; inf.fsm = 'MONITOR'
+    }
+    // 화면의 AI 표시: 라벨이 이어진 정도 (CNN 확률이 아니라 데이터셋 라벨의 지속 비율)
+    const p = want === 'FREE_FLOW' || want === 'OCCLUSION' ? Math.min(0.99, inf.labelRun / CONFIRM) : 0
+    inf.probs = want === 'FREE_FLOW' ? [1 - p, p, 0] : want === 'OCCLUSION' ? [1 - p, 0, p] : [0.98, 0.01, 0.01]
+    inf.label = p >= 0.99 ? (want as string) : 'NORMAL'
     if (inf.remainingMl <= Math.min(50, 0.25 * inf.volumeMl) && inf.remainingMl > 10) raise('LOW', pt, inf)
-    if (inf.remainingMl <= 10) { raise('EMPTY', pt, inf); if (inf.remainingMl <= 0) inf.flow = 0 }
+    if (inf.remainingMl <= 10) { raise('EMPTY', pt, inf); if (lab === 'complete') inf.flow = 0 }
     const last = inf.series[inf.series.length - 1]
-    if (!last || now() - Date.parse(last.ts) > 20e3) {
+    if (!last || now() - Date.parse(last.ts) > 10e3) {
       inf.series.push({ ts: iso(), remainingMl: inf.remainingMl, flowMlh: inf.flow, pFreeFlow: inf.probs[1], pOcclusion: inf.probs[2], label: inf.label })
       if (inf.series.length > 400) inf.series.shift()
     }
   }
-  for (const p of poles) p.battery = p.usb ? Math.min(100, p.battery + 0.01) : Math.max(5, p.battery - 0.003)
+  for (const p of poles) p.battery = p.usb ? Math.min(100, p.battery + 0.005) : Math.max(5, p.battery - 0.0015)
   for (const b of beds) emit.bed(bedView(b))
 }
 
 export function startDemo(e: Emit) {
   emit.bed = e.bed; emit.alert = e.alert
-  if (!started) { started = now(); lastTick = now(); setInterval(tick, 2000) }
+  if (!started) { started = now(); setInterval(tick, 1000) }
 }
 
 // ── REST 흉내 ──────────────────────────────────────────────────────────
@@ -360,7 +401,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (r[2] === 'ack') {
       a.status = 'ACKED'; a.ackedAt = iso(); a.ackedByName = n.name
       const inf = infs.find((i) => i.id === a.infusionId)
-      if (inf && (a.type === 'FREE_FLOW' || a.type === 'OCCLUSION' || a.type === 'BACKFLOW')) { inf.anomaly = undefined; inf.fsm = 'RECOVER'; inf.recovering = now() + 15e3; rec(inf, 'ACK', `${a.message} — 확인 · 조치`, uid) }
+      if (inf && ['FREE_FLOW', 'OCCLUSION', 'BACKFLOW', 'RATE_DEVIATION', 'SENSOR_FAULT'].includes(a.type)) { if (inf.fsm === 'ALARM') inf.fsm = 'RECOVER'; rec(inf, 'ACK', `${a.message} — 확인 · 조치`, uid) }
     }
     if (r[2] === 'assign') { a.assignedNurseId = n.id; a.assignedNurseName = n.name }
     if (r[2] === 'snooze') a.snoozedUntil = iso(now() + Number(body?.minutes ?? 5) * 60e3)
@@ -386,7 +427,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     if (!ch) throw new DemoError(400, '빈 채널이 없습니다')
     const vol = Number(body?.volumeMl ?? 500), rate = body?.rxRateMlh ? Number(body.rxRateMlh) : undefined
     const inf: Inf = { id: ++seq, patientId: pt.id, poleId: pole?.id ?? '', channel: ch, drugName: String(body?.drugName), volumeMl: vol, rxRateMlh: rate,
-      dripSet: Number(body?.dripSet ?? 20), status: 'PRESCRIBED', remainingMl: vol, baseRate: rate ?? 100, flow: 0, fsm: 'MONITOR', label: 'NORMAL',
+      dripSet: Number(body?.dripSet ?? 20), status: 'PRESCRIBED', remainingMl: vol, baseRate: rate ?? 100, flow: 0, hist: [], csvLabel: 'normal', labelRun: 0, normalRun: 0, fsm: 'MONITOR', label: 'NORMAL',
       probs: [0.98, 0.01, 0.01], series: [], records: [] }
     rec(inf, 'PRESCRIBED', `${inf.drugName} ${vol} mL`, uid)
     infs.push(inf); emit.bed(bedView(bedOf(pt.bedId)!))

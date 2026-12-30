@@ -76,7 +76,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
-              실제 장치가 아닌 가상 병동 · 약 4분 30초마다 호출 → 급속 → 폐색 → 역류·외력 → 폴대 전도가 반복됩니다
+              수액 무게 시뮬레이션 데이터(CSV)를 10배속으로 재생 · 5분마다 호출 → 과속 → 막힘 → 흔들림 → 라인 당김 → 저속 → 센서 오류
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
