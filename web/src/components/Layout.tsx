@@ -92,7 +92,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
-              실제 장치가 아닌 가상 병동 · 폴대 AI와 서버 규칙은 실제와 같은 판정 과정으로 돕니다
+              실제 장치가 아닌 가상 병동 · 약 4분 30초마다 호출 → 급속 의심 → 폐색 의심이 반복됩니다
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">

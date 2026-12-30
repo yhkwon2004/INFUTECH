@@ -34,11 +34,9 @@ export function connectLive() {
   if (DEMO) {
     useWard.getState().setLive(true)
     refresh().catch(() => undefined)
-    let stopDemo: (() => void) | undefined
-    let cancelled = false
     void loadDemo().then((demo) => {
-      if (cancelled || !current()) return
-      stopDemo = demo.startDemo({
+      if (!current()) return
+      demo.startDemo({
         bed: (b) => { if (current()) useWard.getState().upsertBed(b) },
         alert: (a, ev) => {
           if (!current()) return
@@ -46,10 +44,8 @@ export function connectLive() {
           // 실제 연결과 같다: 새 알림 · 반복 발생 · 미확인 승격(재알림) 때 소리가 난다
           if (a.status === 'OPEN' && (ev === 'created' || ev === 'repeat' || ev === 'escalated')) alarm(a)
         },
-        sync: (o, change) => { if (current()) useWard.getState().resync(o, change) },
       })
     })
-    stop = () => { cancelled = true; stopDemo?.() }
     return
   }
 
