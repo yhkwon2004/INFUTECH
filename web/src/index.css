@@ -22,7 +22,7 @@
   --color-danger: #dc2626;
   --color-danger-soft: #fdefef;
   --color-off: #9ca3af;
-  /* 환자 화면(/p) 전용 — 환자 앱 MEDIPOLE(app/lib/core/colors.dart)과 같은 색 */
+  /* 환자 화면(/p) 전용 — 환자 · 보호자 앱 INFUTECH(app/lib/core/colors.dart)과 같은 색 */
   --color-pt-sky: #4dd0e1;
   --color-pt-sky-2: #26c6da;
   --color-pt-bg: #f5f7fa;

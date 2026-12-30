@@ -29,7 +29,7 @@ async function call<T>(token: string, method: string, path: string): Promise<T> 
   return (await res.json()) as T
 }
 
-// 환자 앱(MEDIPOLE)과 같은 말투 · 같은 색
+// 환자 앱(INFUTECH)과 같은 말투 · 같은 색
 const TONE: Record<Color, { text: string; stroke: string; track: string; border: string }> = {
   GREEN: { text: 'text-pt-ok', stroke: 'stroke-pt-ok', track: 'stroke-pt-ok/15', border: 'border-pt-ok/40' },
   ORANGE: { text: 'text-pt-warn', stroke: 'stroke-pt-warn', track: 'stroke-pt-warn/20', border: 'border-pt-warn/50' },
@@ -79,7 +79,7 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 
 /**
  * 환자 바로 보기 (/p). 간호사가 보여 주는 QR을 찍으면 앱 설치 · 로그인 없이 열린다.
- * 화면 구성 · 색 · 말투는 환자 앱 MEDIPOLE 홈 화면과 같다. 볼 수 있는 것은 자기 수액 상태와 간호사 호출뿐이다.
+ * 화면 구성 · 색 · 말투는 환자 앱 INFUTECH 홈 화면과 같다. 볼 수 있는 것은 자기 수액 상태와 간호사 호출뿐이다.
  */
 export default function PatientLive() {
   const token = useRef(takeToken())
@@ -196,7 +196,7 @@ export default function PatientLive() {
           </section>
 
           <p className="pt-1 text-center text-xs text-pt-sub">
-            <a href="/app" className="inline-flex items-center gap-1 font-semibold text-pt-blue"><Smartphone size={14} />휴대폰 알림까지 받으려면 MEDIPOLE 앱 설치</a>
+            <a href="/app" className="inline-flex items-center gap-1 font-semibold text-pt-blue"><Smartphone size={14} />휴대폰 알림까지 받으려면 INFUTECH 앱 설치</a>
           </p>
         </div>
       </div>

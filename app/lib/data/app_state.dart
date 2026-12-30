@@ -147,7 +147,7 @@ class AppState extends ChangeNotifier {
       if (s.color == 'GREEN' && _lastColor == 'RED') msg = '다시 정상적으로 들어가고 있어요.';
       if (msg != null) {
         banner = msg;
-        Notify.instance.show('MEDIPOLE · 내 수액', msg, urgent: s.color == 'RED');   // 휴대폰 알림
+        Notify.instance.show('INFUTECH · 내 수액', msg, urgent: s.color == 'RED');   // 휴대폰 알림
       }
     }
     _lastColor = s.color;
@@ -160,7 +160,7 @@ class AppState extends ChangeNotifier {
     for (final n in next) {
       final was = before[n.id];
       if (n.type == 'NURSE_CALL' && was == 'OPEN' && n.status != 'OPEN') {
-        Notify.instance.show('MEDIPOLE', '간호사가 호출을 확인했어요. 곧 와요.');
+        Notify.instance.show('INFUTECH', '간호사가 호출을 확인했어요. 곧 와요.');
       }
     }
   }

@@ -26,7 +26,7 @@ export function alarm(a: AlertView) {
   }
   // PC에서 다른 창을 보고 있을 때(탭이 숨었거나 창에 초점이 없을 때) 바탕화면 알림. 누르면 대시보드로 돌아온다.
   if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-    const n = new Notification(`${a.bedLabel ?? ''} ${a.patientName ?? ''}`.trim() || 'INFU RETRO', {
+    const n = new Notification(`${a.bedLabel ?? ''} ${a.patientName ?? ''}`.trim() || 'INFUTECH', {
       body: a.message, tag: `alert-${a.id}`, icon: '/icons/icon-192.png', requireInteraction: a.severity === 'EMERGENCY',
     })
     n.onclick = () => { window.focus(); n.close() }

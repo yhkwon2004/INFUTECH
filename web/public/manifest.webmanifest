@@ -1,13 +1,13 @@
 {
-  "name": "INFU RETRO 간호사 대시보드",
-  "short_name": "INFU RETRO",
+  "name": "INFUTECH 간호사 대시보드",
+  "short_name": "INFUTECH",
   "description": "병동 수액 모니터링 — 잔량 · 유속 · AI 이상 탐지 알림",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f7f8fa",
+  "background_color": "#ffffff",
   "theme_color": "#0f1b33",
   "icons": [
     {
