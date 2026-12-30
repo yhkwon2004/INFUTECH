@@ -224,11 +224,11 @@ void main() {
     }
   });
 
-  testWidgets('INFULAB 전화번호 자동 완성 후 다음 키로 PIN에 이동하고 오류를 바로 수정할 수 있다', (tester) async {
+  testWidgets('INFUTECH 전화번호 자동 완성 후 다음 키로 PIN에 이동하고 오류를 바로 수정할 수 있다', (tester) async {
     appState.ready = true;
     await tester.pumpWidget(const MediPoleApp());
     await tester.pumpAndSettle();
-    expect(find.text('INFULAB'), findsOneWidget);
+    expect(find.text('INFUTECH'), findsOneWidget);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.first, '+82 10 1234 5678');
     await tester.testTextInput.receiveAction(TextInputAction.next);

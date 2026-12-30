@@ -116,7 +116,7 @@ export default function Mobile({channel}:{channel:Channel}) {
         <button className="btn primary" disabled={busy} onClick={async()=>{if(await act({type:guardian?'leave':'unlink'})) show('')}}>연결 해제</button></div>
     </Modal>}
     {modal==='info' && <Modal close={close} title="이용 안내">
-      <p className="hint">INFULAB {guardian?'보호자용':'환자용'} 체험 화면입니다. 가상 환자의 수액 상태만 표시하며 실제 병동에 호출을 보내지 않습니다.</p>
+      <p className="hint">INFUTECH {guardian?'보호자용':'환자용'} 체험 화면입니다. 가상 환자의 수액 상태만 표시하며 실제 병동에 호출을 보내지 않습니다.</p>
       <p className="hint">시각은 한국 표준시이며, 종료 시간은 투여 속도에 따라 달라집니다. 진료나 응급 상황에서는 의료진에게 직접 알려 주세요.</p>
       <p className="hint">브라우저가 연결을 위해 임시 세션 쿠키를 사용합니다. 조회한 수액 상태는 브라우저에 별도로 저장하지 않습니다.</p>
       {b && <button className="btn wide" onClick={()=>show('unlink')}><Unlink size={18}/>{guardian?'보호자 조회 종료':'내 정보 연결 해제'}</button>}

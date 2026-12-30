@@ -10,7 +10,7 @@ import './mobile.css'
 
 const path = location.pathname.split('/')[1]
 const role = path === 'mobile' || path === 'guardian' ? path : 'nurse'
-document.title = 'INFULAB · ' + ({mobile:'내 수액 현황', guardian:'보호자 조회', nurse:'간호 스테이션'})[role]
+document.title = 'INFUTECH · ' + ({mobile:'내 수액 현황', guardian:'보호자 조회', nurse:'간호 스테이션'})[role]
 
 function App() {
   const {state, failed, busy, act, sync, notice, dismiss} = useSession(role)

@@ -167,7 +167,7 @@ class AppState extends ChangeNotifier {
       for (final n in next.where((n) => n.type == 'NURSE_CALL')) {
         if (n.status == 'ACKED' && (before[n.id] == 'OPEN' || n.id == _callId)) {
           banner = '간호사가 호출을 확인했어요.';
-          Notify.instance.show('INFULAB', banner!);
+          Notify.instance.show('INFUTECH', banner!);
         }
         if (n.id == _callId && n.status != 'OPEN') _callId = null;
       }

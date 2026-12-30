@@ -160,6 +160,6 @@ if (import.meta.main) {
     port: { type: 'string', default: '3000' }, host: { type: 'string', default: '127.0.0.1' },
   } })
   createPairServer().listen(Number(values.port), values.host, () => {
-    console.log('INFULAB 가상 병동을 시작했습니다. 포트 ' + values.port)
+    console.log('INFUTECH 가상 병동을 시작했습니다. 포트 ' + values.port)
   })
 }

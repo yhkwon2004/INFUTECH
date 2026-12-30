@@ -223,6 +223,6 @@ if __name__ == "__main__":
         chromium = pw.chromium.launch(headless=True, executable_path=which("chromium"))
         try:
             exercise(chromium, base)
-            print("INFULAB 환자 연동, 보호자 권한과 철회, 호출·확인 및 침상 간 정보 격리 검사 통과")
+            print("INFUTECH 환자 연동, 보호자 권한과 철회, 호출·확인 및 침상 간 정보 격리 검사 통과")
         finally:
             chromium.close()

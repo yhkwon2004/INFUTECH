@@ -16,7 +16,7 @@ export default defineConfig({
       for (const [role,label] of Object.entries({nurse:'간호사', mobile:'환자', guardian:'보호자'})) {
         const icon = role==='nurse' ? 'tablet' : 'phone'
         this.emitFile({type:'asset',fileName:role+'.webmanifest',source: JSON.stringify({
-          id:'/'+role+'/', name:'INFULAB '+label+' 체험', short_name:'INFULAB '+label, lang:'ko',
+          id:'/'+role+'/', name:'INFUTECH '+label+' 체험', short_name:'INFUTECH '+label, lang:'ko',
           scope:'/'+role+'/', start_url:'/'+role+'/', display:'standalone',
           background_color:'#f7f8fa',theme_color:'#2563eb',
           icons:[192,512].map(size=>({src:'/'+icon+'-'+size+'.png',sizes:size+'x'+size,type:'image/png'}))

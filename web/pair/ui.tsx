@@ -3,7 +3,7 @@ import { TriangleAlert, X } from 'lucide-react'
 import { statusText, tone, type Bed } from './model'
 
 export function Brand() {
-  return <div className="brand"><img src="/mark.svg" alt="" />INFULAB</div>
+  return <div className="brand"><img src="/mark.svg" alt="" />INFUTECH</div>
 }
 export function Modal({title, close, children}: {title: string, close: () => void, children: ReactNode}) {
   const ref = useRef<HTMLDialogElement>(null)
