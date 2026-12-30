@@ -58,7 +58,7 @@ export default function AppDownload({ kind = 'patient' }: { kind?: keyof typeof 
           <h2 className="mb-3 flex items-center gap-2 text-base font-semibold text-ink"><Smartphone size={18} /> 설치 방법</h2>
           <ol className="list-decimal space-y-2 pl-5 text-sm text-ink">
             <li>위 버튼으로 <b>{k.name.replace(' ', '-')}.apk</b>를 내려받습니다.</li>
-            <li>내려받은 파일을 누르고, “출처를 알 수 없는 앱” 허용을 묻으면 <b>이 출처 허용</b>을 켭니다.</li>
+            <li>내려받은 파일을 누르고, “출처를 알 수 없는 앱” 허용을 물으면 <b>이 출처 허용</b>을 켭니다.</li>
             <li><b>설치</b>를 누릅니다. Play 프로텍트 경고가 나오면 <b>무시하고 설치</b>를 누릅니다.</li>
             {k.steps.map((t) => <li key={t} dangerouslySetInnerHTML={{ __html: t }} />)}
           </ol>

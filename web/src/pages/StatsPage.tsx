@@ -35,7 +35,7 @@ export default function StatsPage() {
         ))}
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="min-w-0">
           <CardTitle>알림 유형별 (오늘)</CardTitle>
           <div className="h-72 p-4">
             {data.length === 0 ? <Empty icon={<BarChart3 size={32} />} text="오늘은 아직 알림이 없습니다" /> : (
@@ -43,14 +43,15 @@ export default function StatsPage() {
             )}
           </div>
         </Card>
-        <Card>
+        <Card className="min-w-0">
           <CardTitle>간호사 업무량</CardTitle>
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-canvas text-left text-sub"><tr>{['간호사', '담당', '긴급', '30분 내', '정상', '알림'].map((h) => <th key={h} className="whitespace-nowrap px-4 py-2.5 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {w.map((n) => (
                 <tr key={n.nurseId} className="border-t border-line align-top">
-                  <td className="px-4 py-2.5"><b>{n.name}</b> <span className="text-xs text-sub">{n.role === 'HEAD' ? '수간호사' : ''}</span>
+                  <td className="px-4 py-2.5"><b className="whitespace-nowrap">{n.name}</b> <span className="whitespace-nowrap text-xs text-sub">{n.role === 'HEAD' ? '수간호사' : ''}</span>
                     {n.upcoming.length > 0 && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {[...new Set(n.upcoming.map((u) => u.split(" · ")[0]))].slice(0, 3).map((u) => <span key={u} className="max-w-full truncate rounded bg-canvas px-1.5 py-0.5 text-xs text-sub">{u.split(' · ')[0]}</span>)}
@@ -66,6 +67,7 @@ export default function StatsPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
       {s && (

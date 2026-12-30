@@ -7,13 +7,12 @@ import { Btn, Card, input, Modal, PageHeader } from '../components/ui'
 import AppQr from '../components/AppQr'
 import PatientQr from '../components/PatientQr'
 import type { PatientView } from '../types'
-import BedDrawer from '../components/BedDrawer'
 import AdmitModal from '../components/AdmitModal'
 
 export default function PatientsPage() {
   const beds = useWard((s) => s.overview?.beds ?? NO_BEDS)
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<number>()
+  const openBed = useWard((s) => s.openBed)
   const [admit, setAdmit] = useState(false)
   const [qr, setQr] = useState(false)
   const [pq, setPq] = useState<PatientView>()
@@ -40,15 +39,15 @@ export default function PatientsPage() {
                 const lowest = act.filter(hasReading).sort((a, z) => a.remainingPct - z.remainingPct)[0]
                 const c = COLOR[b.color]
                 return (
-                  <tr key={b.bedId} onClick={() => setOpen(b.bedId)} className="cursor-pointer border-t border-line hover:bg-canvas">
-                    <td className="px-4 py-3 font-semibold">{b.label}</td>
-                    <td className="px-4 py-3">{p.name}</td>
-                    <td className="px-4 py-3">{age(p.birthDate) ?? '—'} / {p.sex === 'F' ? '여' : '남'}</td>
-                    <td className="px-4 py-3">{p.nurseName ?? '—'}</td>
+                  <tr key={b.bedId} onClick={() => openBed(b.bedId)} className="cursor-pointer border-t border-line hover:bg-canvas">
+                    <td className="whitespace-nowrap px-4 py-3 font-semibold">{b.label}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{p.name}</td>
+                    <td className="tabular whitespace-nowrap px-4 py-3">{age(p.birthDate) ?? '—'} / {p.sex === 'F' ? '여' : '남'}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{p.nurseName ?? '—'}</td>
                     <td className="max-w-[320px] truncate px-4 py-3 text-sub" title={act.map((i) => i.drugName).join(', ')}>{act.map((i) => i.drugName).join(', ') || '—'}</td>
                     <td className="px-4 py-3">{lowest ? <span className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-line/70"><span className={`block h-full rounded-full ${COLOR[lowest.color].bar}`} style={{ width: `${lowest.remainingPct}%` }} /></span><span className="tabular text-ink">{Math.round(lowest.remainingPct)}%</span></span> : '—'}</td>
-                    <td className="px-4 py-3">{eta(...act)}</td>
-                    <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${c.bg} ${c.text}`}>{b.statusText}</span></td>
+                    <td className="tabular whitespace-nowrap px-4 py-3">{eta(...act)}</td>
+                    <td className="whitespace-nowrap px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${c.bg} ${c.text}`}>{b.statusText}</span></td>
                     <td className="px-4 py-2"><button onClick={(e) => { e.stopPropagation(); setPq(p) }} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:bg-white" aria-label={`${p.name} 님 바로 보기 QR`}><QrCode size={14} />바로 보기 QR</button></td>
                   </tr>
                 )
@@ -57,7 +56,6 @@ export default function PatientsPage() {
           </table>
         </div>
       </Card>
-      {open != null && <BedDrawer bedId={open} onClose={() => setOpen(undefined)} />}
       {admit && <AdmitModal onClose={() => setAdmit(false)} />}
       {pq && <PatientQr patient={pq} onClose={() => setPq(undefined)} />}
       {qr && (
