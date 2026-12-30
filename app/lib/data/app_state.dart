@@ -219,7 +219,7 @@ class AppState extends ChangeNotifier {
         'ORANGE' => '수액 상태를 확인해 주세요.',
         _ => null,
       };
-      if (msg != null) Notify.instance.show('INFULAB · 내 수액', msg, urgent: next.color == 'RED');
+      if (msg != null) Notify.instance.show('INFUTECH · 내 수액', msg, urgent: next.color == 'RED');
     }
     _lastColor = next.color;
     status = next;

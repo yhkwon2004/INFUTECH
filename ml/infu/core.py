@@ -7,9 +7,13 @@
       SETTLING  백을 건 직후 흔들림이 가라앉기를 기다림 (T_WARM 초)
       CALIB     기준 유속 v_n 자가측정 (T_SETTLE 초, 범위 밖이면 재측정)
                 처방 유속이 설정돼 있으면 그 값을 v_n으로 바로 쓴다
-      MONITOR   v(t) → r(t) → s(t) ∈ {-1,0,+1} → 16칸 링버퍼 → 4×4 → CNN
-                → 지속 확인 상태기계(k회 연속) → 알림
-    부가 산출: 유속 EMA [mL/h], 잔량 [mL], 종료 예상 [s], 소진 임박/소진 이벤트
+      MONITOR   트랙 1 (패턴): v(t) → r(t) → s(t) ∈ {-1,0,+1} → 16칸 링버퍼 → 4×4 → CNN
+                                → 지속 확인 상태기계(k회 연속) → 급속 · 폐색 알림
+                트랙 2 (물리): 칼만 무게 자체의 규칙 — 물리 확인(장기 유속), 무게 역증가(역류 · 외력),
+                                잔량 부족(50 mL 이하) · 소진
+    부가 산출: 유속 EMA [mL/h], 잔량 [mL], 종료 예상 [s]
+
+폴대 단위(PoleGuard): 네 갈고리의 무게를 함께 보고 폴대 충격 · 전도를 판단한다 (가속도 센서 없이 무게만 사용).
 
 펌웨어(firmware/lib/infu_core)는 이 파일과 같은 순서 · 같은 상수로 계산하며,
 ml/golden.py가 만든 입력 · 기대 출력으로 두 구현이 같은지 검사한다.
@@ -45,7 +49,11 @@ STEP_HOLD = 5                    # 큰 혁신이 이만큼 이어지면 백 교�
 FLOW_ALPHA = 1.0 / 30.0          # 유속 EMA 계수
 DENSITY = 1.0                    # g/mL (생리식염수·포도당 ≈ 1.0~1.04)
 EMPTY_ML = 10.0                  # 잔량이 이 이하 → EMPTY
-LOW_PCT = 10.0                   # 잔량 비율이 이 미만 → LOW (주의)
+LOW_ML = 50.0                    # 잔량이 이 이하 → LOW (주의). 작은 백은 용량의 LOW_FRAC 이하일 때
+LOW_FRAC = 0.25
+REV_G = 5.0                      # 무게 역증가: 최근 REV_WIN초 최저 무게보다 이만큼 무거운 상태가
+REV_WIN = 60                     #   REV_HOLD초 이어지면 역류 · 외력(줄 당김 · 기댐)으로 본다
+REV_HOLD = 5
 VN_ALPHA = 1.0 / 180.0           # 자가측정 기준 유속을 정상 구간에서 천천히 따라가는 계수 (크리프 · 느린 표류 보정)
 VN_BOUND = 0.3                   # 자가측정값 대비 ±30 % 안에서만 따라간다
 DROPS_PER_STEP = 4.0             # 차분 창 m초 안에 기대 방울 수가 이만큼 되도록 m을 고른다
@@ -53,6 +61,17 @@ M_MAX = 16                       # 차분 창 최대 길이 [s]
 
 PHASES = ("IDLE", "SETTLING", "CALIB", "MONITOR")
 FSM_STATES = ("MONITOR", "SUSPECT", "ALARM", "RECOVER")
+ALARMS = ("FREE_FLOW", "OCCLUSION", "BACKFLOW")      # ALARM 상태의 원인 (급속 · 폐색 · 역류/외력)
+
+# 폴대 단위 판단 (PoleGuard)
+N_CH = 4
+SHOCK_G = 15.0                   # 1초 안의 무게 흔들림 폭(최대−최소)이 이 이상이면 그 채널은 '충격'
+TILT_G = 8.0                     # 빈 갈고리 영점이 평소보다 이만큼 벗어나면 '기울어짐' (갈고리 자중이 축에서 빠짐)
+FALL_WIN = 3                     # 이 시간[s] 안에 걸려 있던 백이 모두 사라지고 충격 · 기울어짐 · 동시 분리가 겹치면 전도
+FALL_CLEAR = 3                   # 다시 백이 걸린 상태가 이만큼 이어지면 전도 해제
+IDLE_STABLE = 10                 # 백을 뗀 뒤 이 시간이 지나야 빈 갈고리 영점으로 쓴다
+BASE_ALPHA = 1.0 / 60.0          # 빈 갈고리 영점 EMA 계수
+IMPACT_COOLDOWN = 30             # 충격 이벤트 최소 간격 [s]
 
 
 # ── CNN forward (단일 패턴, 펌웨어와 같은 루프 순서) ────────────────────
@@ -106,6 +125,7 @@ class Output:
     remaining_ml: float
     eta_s: float             # 종료 예상까지 [s] (-1: 계산 불가)
     events: list = field(default_factory=list)   # 이번 주기 새로 생긴 이벤트
+    alarm: str | None = None  # ALARM 원인: FREE_FLOW / OCCLUSION / BACKFLOW
 
 
 class Channel:
@@ -159,6 +179,7 @@ class Channel:
         """간호사 조치 완료 → ALARM/SUSPECT 해제, 패턴이 정상으로 돌아올 때까지 RECOVER."""
         if self.fsm in ("ALARM", "SUSPECT"):
             self.fsm, self.label_run, self.run = "RECOVER", None, 0
+            self.alarm = None; self.rev_run = 0; self.rev_mute = REV_WIN   # 조치 직후의 무게 변화로 다시 울리지 않게
 
     # 내부 ----------------------------------------------------------
     def _to_idle(self):
@@ -168,6 +189,7 @@ class Channel:
         self.warm = self.k_phase = 0; self.w0 = 0.0; self.vn = None
         self.ring = [0] * WINDOW; self.n_states = 0
         self.fsm, self.label_run, self.run = "MONITOR", None, 0
+        self.alarm = None; self.rev_run = 0; self.rev_mute = 0
         self.flow = 0.0; self.big = 0
         self.low_sent = self.empty_sent = False
         self.last_probs = None; self.last_label = None
@@ -242,6 +264,17 @@ class Channel:
             if self.rx_mlh is None and self.fsm == "MONITOR" and s == 0:
                 # 처방 유속이 없을 때만: 정상 구간의 유속으로 기준값을 천천히 갱신 (처방이 있으면 처방 대비 편차 자체가 알릴 일)
                 self.vn = min(max(self.vn + VN_ALPHA * (v - self.vn), self.vn0 * (1 - VN_BOUND)), self.vn0 * (1 + VN_BOUND))
+            # 트랙 2: 무게 역증가 (역류 · 외력). 수액은 줄기만 하므로 무게가 늘어난 채 유지되면 이상이다.
+            if self.rev_mute > 0:
+                self.rev_mute -= 1; self.rev_run = 0
+            elif self._rise() >= REV_G:
+                self.rev_run += 1
+            else:
+                self.rev_run = 0
+            if self.rev_run >= REV_HOLD and (self.fsm in ("MONITOR", "SUSPECT") or self.alarm == "OCCLUSION"):
+                # 폐색으로 먼저 알린 뒤라도 무게가 도로 늘면 역류 · 외력으로 바꿔 알린다
+                self.fsm, self.label_run, self.run = "ALARM", None, 0
+                self.alarm = "BACKFLOW"; ev.append("ALARM_BACKFLOW")
             if self.n_states >= WINDOW and self.W is not None:   # W=None: 패턴만 모을 때(학습 데이터)
                 probs = self.cnn(self.W, np.array(self.ring, np.int8))
                 ki = int(np.argmax(probs)); label = CLASSES[ki]
@@ -251,7 +284,7 @@ class Channel:
             rem = self.remaining_ml()
             if rem <= EMPTY_ML and not self.empty_sent:
                 self.empty_sent = True; ev.append("EMPTY")
-            elif 100.0 * rem / self.bag_ml < LOW_PCT and not self.low_sent:
+            elif rem <= min(LOW_ML, LOW_FRAC * self.bag_ml) and not self.low_sent:
                 self.low_sent = True; ev.append("LOW")
         return self._out(ev, s, v, probs, label)
 
@@ -281,7 +314,9 @@ class Channel:
         self.run = self.run + 1 if label == self.label_run else 1
         self.label_run = label
         if self.run >= self.k_confirm and (not self.gate or self._physically_confirmed(label)):
-            self.fsm = "ALARM"; ev.append("ALARM_" + label)
+            # 느려진 것이 아니라 무게가 도로 늘고 있으면 폐색이 아니라 역류 · 외력으로 구분한다
+            self.alarm = "BACKFLOW" if label == "OCCLUSION" and self._rise() >= REV_G / 2 else label
+            self.fsm = "ALARM"; ev.append("ALARM_" + self.alarm)
         else:
             self.fsm = "SUSPECT"
         return ev
@@ -296,6 +331,11 @@ class Channel:
             return v_long > self.vn * (1 + TAU)
         return v_long < self.vn * (1 - TAU)
 
+    def _rise(self) -> float:
+        """최근 REV_WIN초의 최저 칼만 무게 대비 현재 무게 증가량 [g]."""
+        L = min(REV_WIN, len(self.hist) - 1)
+        return self.w - min(self.hist[-1 - L:])
+
     def remaining_ml(self) -> float:
         if self.w is None: return 0.0
         return max(0.0, (self.w - self.tare_g) / DENSITY)
@@ -307,4 +347,55 @@ class Channel:
         return Output(self.t, self.phase, float(self.w or 0.0), float(v), int(s),
                       None if probs is None else tuple(float(x) for x in probs), label,
                       self.fsm, self.run, float(flow_mlh), float(rem), float(eta),
-                      ev + (["HELD"] if held else []))
+                      ev + (["HELD"] if held else []), self.alarm)
+
+
+class PoleGuard:
+    """폴대 한 대(갈고리 4개)의 충격 · 전도 판단. 채널 처리보다 먼저 1초마다 step(z, spread)를 부른다.
+
+    보드에는 가속도 센서가 없으므로 무게만으로 추정한다.
+      · 충격(POLE_IMPACT): 같은 1초 안에 두 채널 이상에서 무게가 크게 흔들림 (정보 — 이동 중에도 생긴다)
+      · 전도(POLE_FALL): 걸려 있던 백이 FALL_WIN초 안에 모두 '사라지고'(로드셀 축이 눕는다),
+          동시에 ① 두 채널 이상이 함께 사라졌거나 ② 직전에 충격이 있었거나 ③ 빈 갈고리 영점이 틀어졌을 때.
+          간호사가 백 하나를 떼는 동작은 ①②③에 해당하지 않는다.
+      · 해제(POLE_UPRIGHT): 다시 백이 걸린 상태가 FALL_CLEAR초 이어지거나 ack().
+    z: 채널별 무게 [g], spread: 채널별 1초 내 흔들림 폭 [g].
+    """
+
+    def __init__(self):
+        self.t = 0
+        self.loaded = [False] * N_CH
+        self.lost_t = [-1000000] * N_CH       # 백이 사라진 시각
+        self.base = [0.0] * N_CH              # 빈 갈고리 영점
+        self.shock_t = -1000000; self.impact_t = -1000000
+        self.fallen = False; self.up_run = 0
+
+    def ack(self):
+        self.fallen = False; self.up_run = 0
+
+    def step(self, z, spread) -> list:
+        self.t += 1
+        ev = []
+        n_shock = sum(1 for s in spread if s >= SHOCK_G)
+        if n_shock >= 2: self.shock_t = self.t
+        n_loaded = n_tilt = 0
+        for i in range(N_CH):
+            now = z[i] >= MIN_BAG_G
+            if self.loaded[i] and not now: self.lost_t[i] = self.t
+            self.loaded[i] = now
+            if now:
+                n_loaded += 1
+            elif self.t - self.lost_t[i] > IDLE_STABLE:        # 한동안 비어 있던 갈고리만 영점 비교
+                if abs(z[i] - self.base[i]) >= TILT_G: n_tilt += 1
+                self.base[i] += BASE_ALPHA * (z[i] - self.base[i])
+        if self.fallen:
+            self.up_run = self.up_run + 1 if n_loaded > 0 else 0
+            if self.up_run >= FALL_CLEAR:
+                self.fallen = False; self.up_run = 0; ev.append("POLE_UPRIGHT")
+            return ev
+        n_lost = sum(1 for lt in self.lost_t if self.t - lt <= FALL_WIN)
+        if n_loaded == 0 and n_lost >= 1 and (n_lost >= 2 or self.t - self.shock_t <= FALL_WIN or n_tilt >= 1):
+            self.fallen = True; self.up_run = 0; ev.append("POLE_FALL")
+        elif n_shock >= 2 and self.t - self.impact_t > IMPACT_COOLDOWN:
+            self.impact_t = self.t; ev.append("POLE_IMPACT")
+        return ev

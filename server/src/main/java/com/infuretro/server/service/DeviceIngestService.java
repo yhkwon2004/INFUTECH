@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 장치 MQTT · HTTPS 메시지 처리.
  *   telemetry → 폴대 상태 · 채널별 최신값 갱신, 10초마다 시계열 저장, 화면 방송
  *   event     → 알림 생성 (CNN 이상은 서버에서 같은 가중치로 재검증) · 간호 기록
- *   status    → 온라인/오프라인 (LWT)
+ *   status    → 온라인/오프라인 (LWT) · 자기소개(자동 등록) · 제거(removed)
  */
 @Service
 @Transactional
@@ -152,6 +152,23 @@ public class DeviceIngestService {
                 alertSvc.raise(t, AlertService.Ctx.of(inf, poleId),
                         new AlertService.Extra(evId, pff, poc, serverLabel, pattern, suffix));
             }
+            case "ALARM_BACKFLOW" -> {                       // 무게 역증가 — 장치의 물리 규칙(트랙 2) 판정
+                if (inf == null) return;
+                alertSvc.resolve(Alert.Type.OCCLUSION, inf.id, poleId);   // 폐색으로 먼저 알린 뒤 역류로 바뀐 경우
+                alertSvc.raise(Alert.Type.BACKFLOW, AlertService.Ctx.of(inf, poleId),
+                        new AlertService.Extra(evId, pff, poc, null, pattern, "CH" + ch));
+            }
+            case "POLE_FALL" -> alertSvc.raise(Alert.Type.POLE_FALL, poleCtx(p), new AlertService.Extra(evId, null, null, null, null, null));
+            case "POLE_UPRIGHT" -> alertSvc.resolve(Alert.Type.POLE_FALL, null, poleId);
+            case "POLE_IMPACT" -> {
+                for (int c = 1; c <= 4; c++) infusions.findActive(poleId, c)
+                        .ifPresent(i -> records.save(InfusionRecord.of(i.id, "IMPACT", "폴대 충격 · 흔들림 감지", null)));
+            }
+            case "SENSOR_FAULT" -> {
+                AlertService.Ctx ctx = inf != null ? AlertService.Ctx.of(inf, poleId) : poleCtx(p);
+                alertSvc.raise(Alert.Type.SENSOR_FAULT, ctx, new AlertService.Extra(evId, null, null, null, null, "CH" + ch));
+            }
+            case "SENSOR_OK" -> alertSvc.resolve(Alert.Type.SENSOR_FAULT, inf == null ? null : inf.id, poleId);
             case "EMPTY" -> { if (inf != null) alertSvc.raise(Alert.Type.EMPTY, AlertService.Ctx.of(inf, poleId), ex); }
             case "LOW" -> { if (inf != null) alertSvc.raise(Alert.Type.LOW, AlertService.Ctx.of(inf, poleId), ex); }
             case "BAG_CHANGED", "BAG_HUNG" -> { if (inf != null) records.save(InfusionRecord.of(inf.id, "BAG_CHANGED", "수액백 걸림 · 교체 감지 (CH" + ch + ")", null)); }
@@ -162,6 +179,7 @@ public class DeviceIngestService {
                     records.save(InfusionRecord.of(inf.id, "RECOVERED", "유속 패턴 정상 회복", null));
                     alertSvc.resolve(Alert.Type.FREE_FLOW, inf.id, poleId);
                     alertSvc.resolve(Alert.Type.OCCLUSION, inf.id, poleId);
+                    alertSvc.resolve(Alert.Type.BACKFLOW, inf.id, poleId);
                 }
             }
             case "CALL_BUTTON" -> {
@@ -178,6 +196,14 @@ public class DeviceIngestService {
     public void onStatus(String poleId, JsonNode n) {
         Pole p = pole(poleId);
         boolean online = n.path("online").asBoolean(false);
+        if (n.path("removed").asBoolean(false)) {           // 장치가 스스로 빠짐(leave): 오프라인 경보 없이 정리
+            p.online = false; poles.save(p);
+            alertSvc.resolve(Alert.Type.DEVICE_OFFLINE, null, poleId);
+            alertSvc.resolve(Alert.Type.POLE_FALL, null, poleId);
+            log.info("폴대 제거(leave): {}", poleId);
+            bc.bedOfPole(poleId);
+            return;
+        }
         if (n.has("fw")) p.fw = n.get("fw").asText();
         String boot = n.has("boot") ? n.get("boot").asText() : null;
         boolean rebooted = boot != null && !boot.equals(p.bootId);   // 오프라인 감지 전에 재부팅한 경우도 재접속으로 본다

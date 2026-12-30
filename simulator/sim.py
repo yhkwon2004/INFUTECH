@@ -11,6 +11,9 @@
   python sim.py --speed 5 --scenario demo
   python sim.py inject IVP-3A-03 1 FREE_FLOW --dur 300    # 실행 중인 시뮬레이터에 이상 주입
   python sim.py inject IVP-3A-07 0 CALL                    # 침상 호출 버튼
+  python sim.py inject IVP-3A-04 1 BACKFLOW --dur 30       # 역류 (무게 역증가) · FORCE: 줄 당김
+  python sim.py inject IVP-3A-06 0 FALL --dur 60           # 폴대 전도 (60초 뒤 다시 세움)
+  python sim.py inject IVP-3A-08 0 LEAVE                   # 폴대 제거 (브로커에서 빠짐) · JOIN: 다시 참여
 """
 from __future__ import annotations
 
@@ -27,13 +30,16 @@ import paho.mqtt.client as mqtt
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ml"))
-from infu.core import Channel  # noqa: E402
+from infu.core import Channel, PoleGuard  # noqa: E402
 from infu.model import fast_forward  # noqa: E402
 from infu.signals import DROP_G  # noqa: E402
 
-FW = "sim-1.0.0"
+FW = "sim-1.1.0"
 FILLS: dict = {}   # (폴대, 채널) → 처음 남은 비율 (--fill IVP-3A-01:1=0.62)
 PREFIX = "infu/v1/pole"
+FLEET = "infu/v1/fleet/cmd"                              # 모든 폴대 공통 명령 (announce 등)
+_m = json.loads((ROOT / "ml/artifacts/model.json").read_text())
+MODEL_ID = f"cnn{_m['params']}-{_m['trained_at'][:10].replace('-', '')}"     # 펌웨어 INFU_MODEL_ID 와 같은 식별자
 
 
 class BagPhysics:
@@ -54,6 +60,8 @@ class BagPhysics:
         self.mult, self.mult_until = 1.0, -1            # 이상(급속·폐색) 배율
         self.touch, self.touch_until = 0.0, -1
         self.bump: list[float] = []
+        self.extra, self.back_rate, self.back_until = 0.0, 0.0, -1   # 역류 · 외력으로 더해진 무게 [g]
+        self.spread = 0.0                               # 이번 1초 안의 흔들림 폭 [g]
 
     def step(self) -> float:
         self.t += 1
@@ -62,16 +70,19 @@ class BagPhysics:
         m = 1.0 + float(np.clip(self.walk, -1, 1)) * self.drift
         if self.t < self.mult_until:
             m = self.mult
+        if self.t < self.back_until:                     # 역류: 수액이 내려가지 않고 무게가 도로 는다
+            m = 0.0; self.extra += self.back_rate
         if self.liquid > 0:
             self.acc += self.rate / 3600.0 * max(m, 0.0) / self.drop_g
             while self.acc >= self.next_mark and self.liquid > 0:
                 self.liquid = max(0.0, self.liquid - self.drop_g)
                 self.next_mark += self.rng.gamma(4.0, 0.25)
-        w = self.tare + self.liquid + self.creep * np.exp(-self.t / self.creep_tau)
+        w = self.tare + self.liquid + self.extra + self.creep * np.exp(-self.t / self.creep_tau)
+        self.spread = abs(float(self.rng.normal(0, 2 * self.noise)))
         if self.t < self.touch_until:
             w += self.touch
         if self.bump:
-            w += self.bump.pop(0)
+            b = self.bump.pop(0); w += b; self.spread += 4 * abs(b)
         return float(w + self.rng.normal(0, self.noise))
 
     def anomaly(self, kind: str, dur: int, mag: float | None = None):
@@ -82,7 +93,7 @@ class BagPhysics:
         self.mult_until = self.t + dur
 
     def clear(self):
-        self.mult_until = -1
+        self.mult_until = -1; self.back_until = -1; self.extra = 0.0
 
 
 class Pole:
@@ -92,6 +103,9 @@ class Pole:
         self.boot = f"{int(time.time()) % 100000:05d}"
         self.seq = 0
         self.ch = [Channel(weights, cnn=fast_forward) for _ in range(4)]
+        self.guard = PoleGuard()                         # 폴대 단위 충격 · 전도
+        self.fall_left = 0                               # 넘어져 있는 남은 시간 [s]
+        self.left = False                                # leave 로 빠진 상태
         self.bags: list[BagPhysics | None] = [None] * 4
         self.last: list = [None] * 4
         self.bat = float(rng.uniform(45, 100)); self.usb = bool(rng.random() < 0.3)
@@ -103,10 +117,20 @@ class Pole:
     def topic(self, kind): return f"{PREFIX}/{self.id}/{kind}"
 
     def publish(self, kind, payload, qos=0, retain=False):
+        if self.left: return
         self.c.publish(self.topic(kind), json.dumps(payload, ensure_ascii=False, separators=(",", ":")), qos=qos, retain=retain)
 
     def online(self):
-        self.publish("status", {"online": True, "fw": FW, "boot": self.boot, "ip": "sim"}, qos=1, retain=True)
+        self.left = False
+        self.publish("status", {"online": True, "fw": FW, "boot": self.boot, "ip": "sim", "chip": "simulator",
+                                "model": MODEL_ID, "nch": 4, "use": 15, "tel": 2}, qos=1, retain=True)
+
+    def leave(self):
+        """제거: removed 를 알리고 retained 자기소개를 지운다 (펌웨어 leaveBroker 와 같은 순서)."""
+        self.publish("status", {"online": False, "removed": True, "fw": FW, "boot": self.boot}, qos=1)
+        if isinstance(self.c, mqtt.Client): self.c.publish(self.topic("status"), "", qos=1, retain=True)
+        self.left = True
+        log(self.id, "브로커에서 빠짐 (leave)")
 
     def on_cmd(self, cmd: dict):
         t, i = cmd.get("type"), int(cmd.get("ch", 0)) - 1
@@ -122,6 +146,13 @@ class Pole:
                 elif rx:
                     self.bags[i].rate = rx
                 log(self.id, f"CH{i + 1} 처방 수신 · {bag:.0f} mL · {('%.0f mL/h' % rx) if rx else '자가측정'} · {drip} gtt/mL")
+            elif t == "ack" and i < 0:
+                self.guard.ack(); self.fall_left = 0
+                log(self.id, "폴대 전도 알림 확인(ACK)")
+            elif t == "announce":
+                self.online()
+            elif t == "leave":
+                self.leave()
             elif t == "ack" and 0 <= i < 4:
                 self.ch[i].ack()
                 if self.bags[i]: self.bags[i].clear()       # 간호사가 원인을 처치했다고 본다
@@ -141,12 +172,22 @@ class Pole:
                 self.event(-1, "CALL_BUTTON"); return
             if kind == "BATTERY":
                 self.bat, self.usb = 12.0, False; return
+            if kind == "FALL":
+                self.fall_left = int(d.get("dur", 60)); log(self.id, f"주입: 폴대 전도 {self.fall_left}s"); return
+            if kind == "LEAVE":
+                self.leave(); return
+            if kind == "JOIN":
+                self.online(); log(self.id, "다시 참여 (join)"); return
             b = self.bags[i] if 0 <= i < 4 else None
             if b is None:
                 log(self.id, f"CH{i + 1} 백이 없어 주입 무시"); return
             dur = int(d.get("dur", 300))
             if kind in ("FREE_FLOW", "OCCLUSION"):
                 b.anomaly(kind, dur, d.get("mag"))
+            elif kind == "BACKFLOW":
+                b.back_rate, b.back_until = float(d.get("mag") or 0.5), b.t + min(dur, 60)
+            elif kind == "FORCE":
+                b.extra += float(d.get("mag") or 12)
             elif kind == "TOUCH":
                 b.touch, b.touch_until = float(d.get("mag", 40)), b.t + int(d.get("dur", 4))
             elif kind == "BUMP":
@@ -170,8 +211,18 @@ class Pole:
     # ---------- 1초 주기 ----------
     def tick(self):
         with self.lock:
+            zs, sps = [], []
             for i in range(4):
                 z = self.bags[i].step() if self.bags[i] else 0.0
+                sp = self.bags[i].spread if self.bags[i] else 0.05
+                if self.fall_left > 0:                   # 넘어진 폴대: 로드셀 축이 누워 갈고리 자중까지 빠진다
+                    z, sp = -10.0 + float(self.rng.normal(0, 0.3)), 0.4
+                zs.append(z); sps.append(sp)
+            if self.fall_left > 0: self.fall_left -= 1
+            for ev in self.guard.step(zs, sps):
+                self.event(-1, ev)
+            for i in range(4):
+                z = zs[i]
                 o = self.ch[i].step(z)
                 self.last[i] = o
                 for ev in o.events:
@@ -191,11 +242,13 @@ class Pole:
                      "eta": -1 if o.eta_s < 0 else round(o.eta_s / self.speed),
                      "fsm": o.fsm, "lab": o.label or ""}
                 if o.probs is not None: d["p"] = [round(float(x), 4) for x in o.probs]
+                if o.alarm: d["alm"] = o.alarm
                 chs.append(d)
             mv = int(3300 + 9 * self.bat)
             self.publish("telemetry", {"ts": int(time.time() * 1000), "seq": self.seq, "fw": FW,
                                        "bat": {"pct": int(self.bat), "mv": mv, "chg": self.usb and self.bat < 99, "usb": self.usb},
-                                       "rssi": self.rssi + int(self.rng.integers(-3, 4)), "ch": chs})
+                                       "rssi": self.rssi + int(self.rng.integers(-3, 4)), "ai": MODEL_ID,
+                                       "pole": "FALL" if self.guard.fallen else "OK", "ch": chs})
 
 
 class HttpTransport:
@@ -268,8 +321,10 @@ def run(args):
 
     def on_connect(cl, *_):
         cl.subscribe(f"{PREFIX}/+/cmd", qos=1)
+        cl.subscribe(FLEET, qos=1)
         cl.subscribe("infu/v1/sim/+/inject", qos=1)
-        for p in poles.values(): p.online()
+        for p in poles.values():
+            if not p.left: p.online()
         log("sim", f"브로커 연결 · 폴대 {len(poles)}대")
 
     def on_message(cl, _ud, msg):
@@ -277,6 +332,11 @@ def run(args):
         try:
             d = json.loads(msg.payload)
         except ValueError:
+            return
+        if msg.topic == FLEET:                           # 공통 명령은 참여 중인 모든 폴대가 받는다
+            if d.get("type") in ("announce", "buzzer", "interval"):
+                for q in poles.values():
+                    if not q.left: q.on_cmd(d)
             return
         p = poles.get(parts[3])
         if p is None: return
@@ -322,21 +382,34 @@ def run(args):
 
 
 def inject(args):
-    try:                                        # HTTPS 모드 시뮬레이터면 로컬 제어 포트로
+    d = {"ch": args.ch, "kind": args.kind, "dur": args.dur}
+    if args.mag is not None: d["mag"] = args.mag
+    try:                                        # HTTPS 모드 시뮬레이터면 로컬 제어 포트로 (프록시 설정은 무시)
         import urllib.request
-        d = {"pole": args.pole, "ch": args.ch, "kind": args.kind, "dur": args.dur}
-        if args.mag is not None: d["mag"] = args.mag
-        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{args.control_port}/", data=json.dumps(d).encode(), method="POST"), timeout=3)
-        print("주입:", d); return
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        body = json.dumps({"pole": args.pole, **d}).encode()
+        opener.open(urllib.request.Request(f"http://127.0.0.1:{args.control_port}/", data=body, method="POST"), timeout=3)
+        print("주입:", args.pole, d); return
     except OSError:
         pass                                    # 제어 포트가 없으면 MQTT 로
     host, port = args.broker.split(":") if ":" in args.broker else (args.broker, "1883")
-    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
-    c.connect(host, int(port)); c.loop_start()
-    d = {"ch": args.ch, "kind": args.kind, "dur": args.dur}
-    if args.mag is not None: d["mag"] = args.mag
-    c.publish(f"infu/v1/sim/{args.pole}/inject", json.dumps(d), qos=1).wait_for_publish()
-    c.loop_stop(); c.disconnect()
+    c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"infu-inject-{random.randint(0, 999999)}")
+    if args.user: c.username_pw_set(args.user, args.password)
+    ready = threading.Event()
+    c.on_connect = lambda *_: ready.set()
+    try:
+        c.connect(host, int(port))
+    except OSError as e:
+        sys.exit(f"브로커 {host}:{port} 에 연결할 수 없습니다: {e}")
+    c.loop_start()
+    try:
+        # CONNACK 을 받은 뒤에 발행한다 — 그 전에 보낸 PUBLISH 는 내장 브로커(Moquette)가 처리하지 못해 멈춘다
+        if not ready.wait(5): sys.exit(f"브로커 {host}:{port} 연결 응답 없음")
+        info = c.publish(f"infu/v1/sim/{args.pole}/inject", json.dumps(d), qos=1)
+        info.wait_for_publish(5)
+        if not info.is_published(): sys.exit("주입 전송 실패: 브로커가 5초 안에 확인하지 않았습니다")
+    finally:
+        c.loop_stop(); c.disconnect()
     print("주입:", args.pole, d)
 
 
@@ -355,7 +428,8 @@ if __name__ == "__main__":
         p.add_argument("--seed", type=int, default=7)
         p.add_argument("--poles", nargs="*")
     i.add_argument("pole"); i.add_argument("ch", type=int)
-    i.add_argument("kind", choices=["FREE_FLOW", "OCCLUSION", "TOUCH", "BUMP", "REMOVE", "CALL", "BATTERY"])
+    i.add_argument("kind", choices=["FREE_FLOW", "OCCLUSION", "BACKFLOW", "FORCE", "TOUCH", "BUMP", "REMOVE", "CALL", "BATTERY",
+                                    "FALL", "LEAVE", "JOIN"])
     i.add_argument("--dur", type=int, default=300); i.add_argument("--mag", type=float)
     for p in (ap, r):
         p.add_argument("--fill", action="append", default=[], help="처음 남은 비율 지정: 폴대:채널=비율 (여러 번)")

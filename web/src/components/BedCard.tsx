@@ -89,7 +89,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
             <div key={i.id}>
               <div className="flex items-baseline justify-between gap-2 text-sm">
                 <span className="truncate text-ink" title={i.drugName}><span className="text-sub">CH{i.channel}</span> {i.drugName}</span>
-                <span className="tabular shrink-0 font-semibold text-ink">{measured ? `${Math.round(i.remainingPct)}%` : '—'}</span>
+                <span className="tabular shrink-0 font-semibold text-ink">{measured ? `${i.remainingPct.toFixed(1)}%` : '—'}</span>
               </div>
               {measured && (
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-line/70">
@@ -101,7 +101,7 @@ export default function BedCard({ bed, onOpen, onAdmit }: { bed: BedView; onOpen
                   {!measured ? infusionState(i)
                     : `${i.flowMlh?.toFixed(0) ?? '—'} mL/h${i.label && i.label !== 'NORMAL' ? ` · ${LABEL[i.label]}` : ''}`}
                 </span>
-                {measured && <span className="shrink-0">{Math.round(i.remainingMl)} mL · {eta(i)}</span>}
+                {measured && <span className="shrink-0">{i.remainingMl.toFixed(1)} mL · {eta(i)}</span>}
               </div>
             </div>
           )

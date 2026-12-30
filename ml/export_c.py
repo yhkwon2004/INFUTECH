@@ -28,6 +28,8 @@ def main():
     F = {k: np.asarray(v, np.float32) for k, v in m["float"].items() if k != "temperature"}
     s = ["/* 자동 생성: ml/export_c.py — 직접 고치지 말 것 */\n", "#pragma once\n", '#include "infu_core.h"\n\n',
          f"/* {m['arch']} · 파라미터 {m['params']} · 학습 {m['trained_at']} · 테스트 정확도 {m['metrics']['test_acc']:.4f} */\n"]
+    # 장치가 status · telemetry 로 알리는 모델 식별자 (서버가 어떤 가중치로 판정했는지 기록할 수 있다)
+    s.append(f'#define INFU_MODEL_ID "cnn{m["params"]}-{m["trained_at"][:10].replace("-", "")}"\n')
     for k in ("Kc", "bc", "W1", "b1", "W2", "b2"):
         s.append(arr("INFU_" + k, F[k]))
     s.append(f"\nstatic const infu_weights_t INFU_WEIGHTS = {{INFU_Kc, INFU_bc, INFU_W1, INFU_b1, INFU_W2, INFU_b2, {m['temperature']:.9g}f}};\n")

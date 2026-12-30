@@ -33,7 +33,7 @@ class WardScopeTest {
         Patient patient = new Patient();
         patient.id = 1L; patient.bed = new Bed(); patient.bed.room = new Room(); patient.bed.room.wardId = "3B";
         when(patients.findById(1L)).thenReturn(Optional.of(patient));
-        var patientApi = new PatientController(patients, beds, nurses, infusions, alerts, null, null, null);
+        var patientApi = new PatientController(patients, beds, nurses, infusions, alerts, null, null, null, null);
         hidden(() -> patientApi.detail(1L, auth));
         hidden(() -> patientApi.discharge(1L, auth));
         hidden(() -> patientApi.update(1L, new PatientController.UpdateReq(null, null, "note", null, null), auth));
@@ -62,7 +62,7 @@ class WardScopeTest {
         Bed previous = patient.bed;
         when(patients.findById(1L)).thenReturn(Optional.of(patient));
         var bc = mock(Broadcaster.class);
-        var api = new PatientController(patients, beds, nurses, infusions, alerts, null, bc, null);
+        var api = new PatientController(patients, beds, nurses, infusions, alerts, null, bc, null, null);
         api.discharge(1L, auth);
         assertNull(patient.bed);
         assertNotNull(patient.dischargedAt);

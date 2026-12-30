@@ -3,6 +3,6 @@
 #pragma once
 #define WIFI_SSID     ""
 #define WIFI_PASSWORD ""
-#define MQTT_URI      "mqtt://192.168.0.10:1883"   // TLS: "mqtts://host:8883"
+#define MQTT_URI      "mqtt://192.168.0.10:1883"   // 브로커 주소. TLS: "mqtts://host:8883"
 #define MQTT_USER     ""
 #define MQTT_PASSWORD ""

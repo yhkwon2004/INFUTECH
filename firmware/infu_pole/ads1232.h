@@ -22,6 +22,7 @@ public:
   void poll() {
     if (digitalRead(dout_) != LOW) return;
     int32_t v = read24();
+    if (v >= 0x7FFFF0 || v <= -0x7FFFF0) sat_[sel_] = true;   // 입력이 레일에 붙음: 로드셀 단선 · 미연결
     if (n_ >= SETTLE) acc_ += v;
     if (++n_ >= SETTLE + AVG) {
       Block &b = blk_[sel_];
@@ -31,13 +32,17 @@ public:
   }
 
   // 1초마다: 지난 1초 블록들의 중앙값 (한두 블록의 충격·손 닿음에 강하다). 블록이 없으면 false.
-  bool take(int ch, double &out) {
+  // spread: 그 1초 안의 흔들림 폭(최대 − 최소) — 폴대 충격 · 전도 판단에 쓴다.
+  // saturated: 그 1초 동안 ADC가 포화했는가 (로드셀 단선 · 커넥터 빠짐).
+  bool take(int ch, double &out, double &spread, bool &saturated) {
     Block &b = blk_[ch];
+    saturated = sat_[ch]; sat_[ch] = false;
     if (b.n == 0) return false;
     double t[MAX_BLOCKS];
     for (int i = 0; i < b.n; i++) t[i] = b.v[i];
     for (int i = 1; i < b.n; i++) for (int j = i; j > 0 && t[j] < t[j - 1]; j--) { double x = t[j]; t[j] = t[j - 1]; t[j - 1] = x; }
     out = (b.n % 2) ? t[b.n / 2] : 0.5 * (t[b.n / 2 - 1] + t[b.n / 2]);
+    spread = t[b.n - 1] - t[0];
     b.n = 0;
     return true;
   }
@@ -48,6 +53,7 @@ private:
   int sel_ = 0, n_ = 0;
   int64_t acc_ = 0;
   Block blk_[2];
+  bool sat_[2] = {false, false};
 
   int32_t read24() {
     uint32_t v = 0;

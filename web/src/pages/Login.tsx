@@ -42,9 +42,9 @@ export default function Login() {
     <div className="grid min-h-full place-items-center bg-canvas p-6">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
-          <img src="/icons/dashboard-192.png" alt="" width={44} height={44} className="rounded-xl" />
+          <img src="/icons/mark-160.png" width={44} height={44} alt="" className="rounded-xl border border-line" />
           <div>
-            <h1 className="text-xl font-bold text-ink">INFULAB</h1>
+            <h1 className="text-xl font-bold text-ink">INFUTECH</h1>
             <p className="text-sm text-sub">병동 수액 모니터링</p>
           </div>
         </div>

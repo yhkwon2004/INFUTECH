@@ -15,7 +15,7 @@ export function hasReading(i: InfusionView): i is InfusionView & { remainingMl: 
     Number.isFinite(i.remainingPct) && i.remainingPct >= 0 && i.remainingPct <= 100
 }
 
-/** 유효한 측정 중 종료 예상 시각이 가장 가까운 투여. */
+/** 유효한 측정 중 종료 예상 시각이 가장 가까운 투여. 10분 안쪽은 초까지 보인다. */
 export function eta(...infusions: InfusionView[]) {
   const now = Date.now()
   let soonest = Infinity
@@ -27,7 +27,9 @@ export function eta(...infusions: InfusionView[]) {
   }
   if (soonest === Infinity) return '—'
   const m = Math.round((soonest - now) / 60000)
-  if (m <= 0) return '곧 종료'
+  const sec = Math.round((soonest - now) / 1000)
+  if (sec <= 0) return '곧 종료'
+  if (sec < 600) return `${Math.floor(sec / 60)}분 ${String(sec % 60).padStart(2, '0')}초 후`
   if (m < 60) return `${m}분 후`
   return `${Math.floor(m / 60)}시간 ${m % 60}분 후`
 }

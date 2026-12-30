@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, MonitorDown, Users, Volume2, VolumeX, X } from 'lucide-react'
 import { promptInstall, useCanInstall } from '../pwa'
@@ -7,6 +7,9 @@ import { DEMO } from '../api'
 import { audioReady, unlockAudio, watchAudio } from '../sound'
 import BedDrawer from './BedDrawer'
 import EmergencyBar from './EmergencyBar'
+
+// 시연 패널은 데모 빌드에서만 불러온다 — 실서비스 묶음에 데모 코드가 섞이지 않게
+const DemoPanel = DEMO ? lazy(() => import('./DemoPanel')) : null
 
 const NAV = [
   { to: '/', label: '병동 현황', icon: LayoutGrid },
@@ -39,16 +42,16 @@ export default function Layout({ children }: { children: ReactNode }) {
   const canInstall = useCanInstall()
   // PC에서 탭·작업표시줄만 보고도 알 수 있게 미확인 알림 수를 제목에 붙인다
   useEffect(() => {
-    document.title = open ? `(${open}) INFULAB` : 'INFULAB 간호사 대시보드'
-    return () => { document.title = 'INFULAB 간호사 대시보드' }
+    document.title = open ? `(${open}) INFUTECH` : 'INFUTECH 간호사 대시보드'
+    return () => { document.title = 'INFUTECH 간호사 대시보드' }
   }, [open])
 
   const side = (
     <aside className="flex h-full w-60 flex-col bg-navy">
       <div className="flex items-center gap-2.5 border-b border-white/10 px-6 py-5">
-        <img src="/icons/dashboard-192.png" alt="" width={36} height={36} className="rounded-lg" />
+        <img src="/icons/mark-160.png" width={36} height={36} alt="" className="rounded-lg" />
         <div>
-          <div className="text-sm font-bold tracking-wide text-white">INFULAB</div>
+          <div className="text-sm font-bold tracking-wide text-white">INFUTECH</div>
           <div className="text-xs text-white/50">스마트 수액 모니터링</div>
         </div>
       </div>
@@ -88,11 +91,11 @@ export default function Layout({ children }: { children: ReactNode }) {
         {/* 상단 바: 모바일 메뉴 · 데모 안내 · 알림음 · 실시간 연결 (모든 페이지 공통) */}
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-white px-4 lg:px-8">
           <button onClick={() => setMenu(true)} className="-ml-2 grid h-10 w-10 place-items-center rounded-lg hover:bg-canvas lg:hidden" aria-label="메뉴"><Menu size={20} /></button>
-          <span className="text-sm font-bold lg:hidden">INFULAB</span>
+          <span className="text-sm font-bold lg:hidden">INFUTECH</span>
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
-              실제 장치가 아닌 가상 병동 · 약 4분 30초마다 호출 → 급속 의심 → 폐색 의심이 반복됩니다
+              수액 무게 시뮬레이션 데이터(CSV)를 재생 · 오른쪽 아래 ‘시연 패널’에서 병동 환경을 바꾸고 상황을 바로 낼 수 있습니다
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
@@ -113,6 +116,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         </header>
         <EmergencyBar />
         <main className="flex-1 overflow-y-auto">{children}</main>
+        {DemoPanel && <Suspense fallback={null}><DemoPanel /></Suspense>}
       </div>
       {bedOpen != null && <BedDrawer bedId={bedOpen} onClose={() => openBed(undefined)} />}
     </div>

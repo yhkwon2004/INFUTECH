@@ -45,15 +45,15 @@ function InfusionPanel({ inf, onChanged }: { inf: InfusionView; onChanged(): voi
         </div>
         <div className="text-right">
           {/* 상태색은 카드 테두리 한 곳에만 — 숫자는 무채색 */}
-          <div className="tabular text-[28px] font-bold leading-none text-ink">{measured ? `${Math.round(inf.remainingPct)}%` : '—'}</div>
-          <div className="tabular text-sm text-sub">{measured ? `${Math.round(inf.remainingMl)} mL · ${eta(inf)}` : '잔량 미측정'}</div>
+          <div className="tabular text-[28px] font-bold leading-none text-ink">{measured ? `${inf.remainingPct.toFixed(1)}%` : '—'}</div>
+          <div className="tabular text-sm text-sub">{measured ? `${inf.remainingMl.toFixed(1)} mL · ${eta(inf)}` : '잔량 미측정'}</div>
         </div>
       </div>
 
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg bg-canvas p-3">
           <div className="text-xs text-sub">현재 유속</div>
-          <div className="tabular text-base font-semibold text-ink">{measured && inf.flowMlh != null ? `${inf.flowMlh.toFixed(0)} mL/h` : '—'}</div>
+          <div className="tabular text-base font-semibold text-ink">{measured && inf.flowMlh != null ? `${inf.flowMlh.toFixed(1)} mL/h` : '—'}</div>
           {measured && inf.rxRateMlh && inf.flowMlh != null && (
             <div className="text-xs text-sub">{versusRx(inf.flowMlh, inf.rxRateMlh)}</div>
           )}

@@ -96,6 +96,7 @@ public class WardService {
     private static String topText(List<Alert> al) {
         return al.stream().min(Comparator.comparing((Alert a) -> a.severity)).map(a -> switch (a.type) {
             case FREE_FLOW -> "급속 의심"; case OCCLUSION -> "폐색 의심"; case EMPTY -> "소진"; case NURSE_CALL -> "환자 호출";
+            case BACKFLOW -> "역류·외력 의심"; case POLE_FALL -> "폴대 전도 의심"; case SENSOR_FAULT -> "센서 이상";
             case LOW -> "잔량 부족"; case CHANGE_SOON -> "교체 준비"; case RATE_DEVIATION -> "속도 불일치";
             case DEVICE_OFFLINE -> "연결 끊김"; case BATTERY_LOW -> "배터리 부족"; default -> "확인 필요"; }).orElse("");
     }

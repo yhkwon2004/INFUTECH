@@ -28,7 +28,7 @@ class PatientPhoneTest {
     }
 
     @Test void admissionRequiresAnAssignedBed() {
-        var controller = new PatientController(null, null, null, null, null, null, null, null);
+        var controller = new PatientController(null, null, null, null, null, null, null, null, null);
         var request = new PatientController.AdmitReq("가상", null, null, null, null, null, null, null);
         var error = assertThrows(ResponseStatusException.class, () -> controller.admit(request, null));
         assertEquals(400, error.getStatusCode().value());

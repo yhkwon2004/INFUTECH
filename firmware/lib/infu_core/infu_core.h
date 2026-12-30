@@ -44,11 +44,27 @@ extern "C" {
 #define INFU_DROPS_PER_STEP 4.0
 #define INFU_DENSITY       1.0
 #define INFU_EMPTY_ML      10.0
-#define INFU_LOW_PCT       10.0
+#define INFU_LOW_ML        50.0     /* 잔량이 이 이하 → LOW (작은 백은 용량의 LOW_FRAC 이하) */
+#define INFU_LOW_FRAC      0.25
+#define INFU_REV_G         5.0      /* 무게 역증가: 최근 REV_WIN초 최저보다 이만큼 무거운 상태가 */
+#define INFU_REV_WIN       60       /*   REV_HOLD초 이어지면 역류 · 외력 */
+#define INFU_REV_HOLD      5
+
+/* 폴대 단위 판단 (core.py PoleGuard 와 동일) */
+#define INFU_N_CH          4
+#define INFU_SHOCK_G       15.0
+#define INFU_TILT_G        8.0
+#define INFU_FALL_WIN      3
+#define INFU_FALL_CLEAR    3
+#define INFU_IDLE_STABLE   10
+#define INFU_BASE_ALPHA    (1.0 / 60.0)
+#define INFU_IMPACT_COOLDOWN 30
 
 typedef enum { PH_IDLE = 0, PH_SETTLING, PH_CALIB, PH_MONITOR } infu_phase_t;
 typedef enum { FSM_MONITOR = 0, FSM_SUSPECT, FSM_ALARM, FSM_RECOVER } infu_fsm_t;
 typedef enum { LAB_NONE = -1, LAB_NORMAL = 0, LAB_FREE_FLOW = 1, LAB_OCCLUSION = 2 } infu_label_t;
+/* ALARM 상태의 원인. 급속 · 폐색은 CNN(트랙 1), 역류 · 외력은 무게 규칙(트랙 2) */
+typedef enum { ALM_NONE = -1, ALM_FREE_FLOW = 0, ALM_OCCLUSION = 1, ALM_BACKFLOW = 2 } infu_alarm_t;
 
 /* 이벤트 비트 — 한 주기에 여러 개가 동시에 생길 수 있다 */
 enum {
@@ -63,6 +79,15 @@ enum {
     EV_LOW             = 1u << 8,
     EV_EMPTY           = 1u << 9,
     EV_HELD            = 1u << 10,   /* 이상치(손 닿음 등)로 이번 샘플을 버림 */
+    EV_ALARM_BACKFLOW  = 1u << 11,   /* 무게 역증가 — 역류 · 외력 */
+};
+#define INFU_EV_COUNT 12
+
+/* 폴대 단위 이벤트 */
+enum {
+    EVP_IMPACT  = 1u << 0,           /* 두 채널 이상 동시 충격 */
+    EVP_FALL    = 1u << 1,           /* 폴대 전도 */
+    EVP_UPRIGHT = 1u << 2,           /* 전도 해제 */
 };
 
 /* CNN 가중치 (float). 온도 보정된 softmax 를 쓴다. */
@@ -92,6 +117,7 @@ typedef struct {
     double w0, vn, vn0;
     int8_t ring[INFU_WINDOW]; int n_states;
     infu_fsm_t fsm; infu_label_t label_run; int run;
+    infu_alarm_t alarm; int rev_run, rev_mute;
     double flow;
     int   big;
     bool  low_sent, empty_sent;
@@ -107,10 +133,21 @@ typedef struct {
     float  probs[3];   /* CNN 은 float32 */
     infu_label_t label;
     infu_fsm_t fsm;
+    infu_alarm_t alarm;
     int   run;
     double flow_mlh, remaining_ml, eta_s;
     uint32_t events;
 } infu_output_t;
+
+/* 폴대 한 대(갈고리 4개)의 충격 · 전도 판단 상태 */
+typedef struct {
+    int32_t t;
+    bool   loaded[INFU_N_CH];
+    int32_t lost_t[INFU_N_CH];
+    double base[INFU_N_CH];
+    int32_t shock_t, impact_t;
+    bool   fallen; int up_run;
+} infu_pole_t;
 
 void infu_channel_init(infu_channel_t *c, const infu_weights_t *W, double tare_g, double bag_ml,
                        double rx_mlh, int drip_set);
@@ -119,12 +156,18 @@ void infu_channel_ack(infu_channel_t *c);
 void infu_channel_step(infu_channel_t *c, double z, infu_output_t *out);
 double infu_remaining_ml(const infu_channel_t *c);
 
+/* 폴대 단위: 채널 처리보다 먼저 1초마다 부른다. z: 채널별 무게 [g], spread: 1초 내 흔들림 폭 [g] → EVP_* */
+void infu_pole_init(infu_pole_t *p);
+uint32_t infu_pole_step(infu_pole_t *p, const double z[INFU_N_CH], const double spread[INFU_N_CH]);
+void infu_pole_ack(infu_pole_t *p);
+
 /* CNN: S[16] (행 우선 4×4, -1/0/+1) → probs[3] */
 void infu_cnn_forward(const infu_weights_t *W, const int8_t S[16], float probs[3]);
 
 const char *infu_phase_name(infu_phase_t p);
 const char *infu_fsm_name(infu_fsm_t f);
 const char *infu_label_name(infu_label_t l);
+const char *infu_alarm_name(infu_alarm_t a);
 
 #ifdef __cplusplus
 }

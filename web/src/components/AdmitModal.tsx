@@ -4,6 +4,7 @@ import { refresh } from '../live'
 import { NO_BEDS, useWard } from '../store'
 import { Btn, Field, input, Modal } from './ui'
 import AppQr from './AppQr'
+import PatientQr from './PatientQr'
 import type { NurseView, PatientView } from '../types'
 
 export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose(): void }) {
@@ -24,6 +25,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
     }
   }, [revealPin])
   const [done, setDone] = useState<PatientView | null>(null)
+  const [quick, setQuick] = useState<PatientView>()
   useEffect(() => { api<NurseView[]>('/nurses').then(setNurses).catch(() => undefined) }, [])
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
 
@@ -38,15 +40,16 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
       })
       await refresh()
       // 앱 로그인 정보가 있으면 설치 안내를 보여 주고, 없으면 바로 닫는다
-      if (f.phone && f.pin) setDone(p); else onClose()
+      if (f.phone && f.pin) setDone(p); else setQuick(p)   // 앱 로그인 정보가 없으면 설치 없이 보는 QR을 바로 띄운다
     } catch (e) { setErr((e as Error).message) }
     finally { setSaving(false) }
   }
 
+  if (quick) return <PatientQr patient={quick} onClose={onClose} />
   if (done) return (
     <Modal title="환자 앱 안내" onClose={onClose}>
       <div className="space-y-5">
-        <p className="text-sm text-ink"><b>{done.name}</b> 님 등록을 마쳤습니다. 환자 휴대폰으로 QR을 찍어 INFULAB 앱을 설치하게 해 주세요.</p>
+        <p className="text-sm text-ink"><b>{done.name}</b> 님 등록을 마쳤습니다. 환자 휴대폰으로 QR을 찍어 INFUTECH 앱을 설치하게 해 주세요.</p>
         <div className="flex items-center gap-5">
           <AppQr size={144} />
           <dl className="space-y-3 text-sm">
@@ -59,7 +62,7 @@ export default function AdmitModal({ bedId, onClose }: { bedId?: number; onClose
             <div><dt className="text-xs font-semibold text-sub">설치 주소</dt><dd className="text-sub">{location.host}/app</dd></div>
           </dl>
         </div>
-        <div className="flex justify-end"><Btn onClick={onClose}>완료</Btn></div>
+        <div className="flex justify-end gap-2"><Btn kind="ghost" onClick={() => setQuick(done)}>설치 없이 바로 보기 QR</Btn><Btn onClick={onClose}>완료</Btn></div>
       </div>
     </Modal>
   )

@@ -55,6 +55,24 @@ JWT 서명 키는 따로 넣지 않아도 된다 — 서버가 DB(`app_secret`)�
 
 하드웨어 없이 같은 경로 확인: `python simulator/sim.py --http https://infutech-server.vercel.app --key <발급 키> --poles IVP-3A-01`
 
+## 서버가 응답하지 않을 때 (500 · 배포 "Resource provisioning failed")
+
+가장 흔한 원인은 **Supabase 무료 DB 일시정지**다 (일주일 동안 요청이 없으면 자동 정지).
+DB가 멈추면 서버가 시작하면서 DB 연결에 실패해 종료되고(`FUNCTION_INVOCATION_FAILED`), 새 배포도 자원 준비 단계에서 실패한다.
+
+1. Supabase 대시보드 → 프로젝트 `infutech` → **Restore project** (몇 분 걸린다).
+2. Vercel `infutech-server` → Deployments → 마지막 배포 **Redeploy**.
+3. `.github/workflows/keepalive.yml` 이 이틀에 한 번 서버에 요청을 보내 정지를 막는다. 이 작업이 실패로 표시되면 위 1번부터 확인한다.
+
+## 환자 바로 보기 QR
+
+대시보드 **환자 목록 → 바로 보기 QR** (환자 등록 직후에도 뜬다). 환자가 휴대폰 카메라로 찍으면 앱 설치 · 로그인 없이
+`/p` 화면이 열려 남은 양 · 끝나는 시간을 보고 간호사를 부를 수 있다.
+
+- 서버: `POST /api/v1/patients/{id}/quick-link` → 그 환자 전용 토큰 (72시간, 퇴원하면 즉시 무효). 조회 · 호출(`/api/v1/me/**`)만 된다.
+- 토큰은 주소의 `#` 뒤에 실어 서버 접속 기록에 남지 않고, 화면이 열리면 주소에서 지운다.
+- QR을 가진 사람은 그 환자의 수액 상태를 볼 수 있으므로 환자 · 보호자에게만 보여 준다. 잘못 노출됐으면 **새로 만들기**는 새 토큰을 만들 뿐 이전 것을 막지 못한다 — 72시간 뒤 만료되거나 퇴원 처리로 닫힌다.
+
 ## 서버리스에서 달라지는 점
 
 - 대시보드 실시간 갱신: WebSocket 대신 **3초 자동 갱신**(새 알림 알림음 유지). 상단 표시 '자동 갱신 · 3초'.

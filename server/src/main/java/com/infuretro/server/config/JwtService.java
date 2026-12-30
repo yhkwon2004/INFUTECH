@@ -35,7 +35,10 @@ public class JwtService {
         this.ttl = Duration.ofHours(props.jwt().ttlHours());
     }
 
-    public String issue(String subject, String role, String wardId, String name) {
+    public String issue(String subject, String role, String wardId, String name) { return issue(subject, role, wardId, name, ttl); }
+
+    /** 유효 기간을 따로 정해 발급 (환자 바로 보기 QR 등). */
+    public String issue(String subject, String role, String wardId, String name, Duration ttl) {
         Instant now = Instant.now();
         JwtClaimsSet.Builder c = JwtClaimsSet.builder().subject(subject).issuedAt(now).expiresAt(now.plus(ttl))
                 .claim("role", role).claim("name", name);

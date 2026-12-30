@@ -34,7 +34,9 @@ test('이상 의심, 경보, 회복 중에도 유효한 잔량은 표시하고 �
 test('이미 지난 시간과 잘못된 값은 건너뛰고 가장 먼저 끝나는 채널을 선택한다', () => {
   const invalid = [after(-1), 'invalid', null].map((etaAt) => ({ ...reading, etaAt }))
   assert.equal(eta(...invalid), '—')
-  assert.equal(eta(...invalid, { ...reading, etaAt: after(21) }, { ...reading, etaAt: after(3) }), '3분 후')
+  // 10분 안쪽은 초까지, 그보다 멀면 분 단위로 보인다
+  assert.equal(eta(...invalid, { ...reading, etaAt: after(21) }, { ...reading, etaAt: after(3) }), '3분 00초 후')
+  assert.equal(eta(...invalid, { ...reading, etaAt: after(21) }), '21분 후')
 })
 
 test('투여 중 수액백 감지가 끊기면 소진이나 분리로 단정하지 않는다', () => {

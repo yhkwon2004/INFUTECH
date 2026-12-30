@@ -96,8 +96,9 @@ class NurseCallTest {
     }
 
     @Test void tokenFromPreviousAdmissionCannotSendAnUnroutableCall() {
+        // 퇴원한 환자의 토큰은 /me 전체에서 거절된다 (401) — 침상이 없는 입원 환자의 호출은 409
         patient.dischargedAt = Instant.now();
-        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> controller.call(auth)).getStatusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, assertThrows(ResponseStatusException.class, () -> controller.call(auth)).getStatusCode());
         patient.dischargedAt = null; patient.bed = null;
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class, () -> controller.call(auth)).getStatusCode());
         verifyNoInteractions(alerts);

@@ -4,15 +4,21 @@
 **온디바이스 CNN 이상 탐지(급속 주입 · 폐색)**, 서버 · DB · 간호사 웹 대시보드 · 환자 앱으로 이루어진 병동 서비스입니다.
 설계 문서: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · 운영 배포: [`docs/DEPLOY.md`](docs/DEPLOY.md) · 디자인 규칙: [`docs/DESIGN.md`](docs/DESIGN.md) · 코드 지도: [`docs/CODEMAP.md`](docs/CODEMAP.md)
 
-## INFULAB 웹 체험
+## INFUTECH 웹 체험
 
 [간호사 태블릿과 환자·보호자 모바일 연동 방법](docs/WEB_PREVIEW.md)에서 가상 병동의 침상 연결, 호출·확인, 보호자 공유와 철회를 확인할 수 있습니다. Node.js 24에서 `cd web && npm ci && npm run pair:build && npm run pair:start`로 실행합니다. 아래 기존 대시보드와 분리된 체험판입니다.
 
-**제품 소개 영상 (1분 38초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
+**제품 소개 영상 (1분 52초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
 
 [![소개 영상](docs/media/infutech-intro-poster.jpg)](docs/media/infutech-intro.mp4)
 
 - **데모 대시보드** (서버 없이 브라우저 안 가상 병동): https://infutech-demo.vercel.app — 사번 `N1001` / `infu1234`
+  데모의 무게와 상태는 수액 무게 시뮬레이션 데이터셋(10초 간격 CSV)에서 뽑은 구간을 재생합니다 (기본 10배속, `web/src/demo/traces.json`, 추출: `tools/demo-data/build_traces.py`). 데이터셋은 전부 가상 데이터입니다.
+  - **잔량 · 유속 추정**: 10초 간격 무게를 2상태 칼만 필터(`web/src/demo/estimator.ts`)로 걸러 잔량과 소모 속도를 함께 추정하고, 측정 사이에는 그 속도로 이어 그려 0.1 mL 단위로 내려갑니다. 남은 시간은 10분 안쪽이면 초까지 표시합니다.
+    데이터셋 정답과 비교(조정에 쓰지 않은 test 세션 160개, `tools/demo-data/eval_estimator.py`): 유속 오차 중앙값 12.7 → 3.8 mL/h, 줄어든 양 오차 90% 314 → 4.2 mL, 남은 시간 오차 중앙값 24.6 → 15.5분 (이전 방식 → 칼만 필터). 과속이 시작된 직후에는 이전 방식보다 따라가는 것이 느립니다(오차 중앙값 16.6 → 28.3 mL/h).
+  - **시연 패널** (오른쪽 아래): 병동 환경 4종 — 내과 병동(성인 · 고령) · 소아 병동(60 gtt 저유속) · 응급실(고유속) · 중환자실(한 폴대 3~4줄) — 을 바꾸고,
+    과속 · 막힘 · 저속 · 라인 당김 · 흔들림 · 센서 오류 · 잔량 부족 · 환자 호출을 버튼으로 바로 냅니다 (누른 뒤 약 6초). 재생 속도는 실시간 · 5 · 10 · 30배속.
+  - 자동 재생(5분 주기): 호출 12초 → 과속 25초 → 막힘 70초 → 흔들림 120초 → 라인 당김 160초 → 저속 195초 → 센서 오류 250초. 접힌 패널에 다음 상황과 남은 시간이 보입니다.
 - **실데이터 대시보드**: https://infutech-dashboard.vercel.app → 서버 https://infutech-server.vercel.app (Supabase DB). 계정 · 설정은 [`docs/DEPLOY.md`](docs/DEPLOY.md)
 - `main`에 push하면 바뀐 폴더의 Vercel 프로젝트만 자동으로 다시 배포됩니다.
 
@@ -22,7 +28,7 @@
 | `firmware/` | ESP32-S3 Arduino 스케치 + 하드웨어 독립 C 코어 `lib/infu_core` | ESP32-S3 컴파일 통과 · 코어 골든 테스트 통과 · 실기 미검증 |
 | `server/` | Spring Boot 3.5 · Java 21 · PostgreSQL(Flyway) · MQTT · STOMP · JWT | 실행 검증 |
 | `web/` | React 19 · Vite · TypeScript · Tailwind 4 — 간호사 대시보드 | 실행 검증 |
-| `app/` | Flutter — 환자 앱 INFULAB (iOS · Android · Web) | [빌드·테스트](app/README.md) · [Play 출시 준비](docs/PLAY_STORE.md) |
+| `app/` | Flutter — 환자 · 보호자 앱 INFUTECH (iOS · Android · Web) | [빌드·테스트](app/README.md) · [Play 출시 준비](docs/PLAY_STORE.md) |
 | `simulator/` | 폴대 N대 × 4채널 가상 장치 (같은 파이프라인 · 같은 가중치) | 실행 검증 |
 
 ## 간호사 화면 설계 원칙
@@ -36,6 +42,8 @@
 1초마다 채널별로: 이상치 게이트 → 칼만 필터 → 적응 차분 창(방울 4개 분량) 유속 → 3단계 부호화 →
 16초 링버퍼(4×4) → **CNN (Conv3×3×8 → MaxPool → Dense16 → Dense3, 659 파라미터)** →
 지속 확인(3 + m회 연속 · 확률 ≥ 0.9) + 물리 확인(평균 유속이 기준의 ±50 % 밖) → 경보.
+무게 규칙으로 **역류 · 외력(무게 역증가)**, **잔량 부족(50 mL 이하)**, 네 갈고리를 함께 보아 **폴대 전도**도 알립니다.
+CNN 가중치는 펌웨어 안의 상수 배열이라 가중치 파일 없이 동작합니다.
 서버는 같은 가중치로 경보 패턴을 **재검증**해 함께 기록합니다.
 
 기존 합성 데이터 평가(`ml/artifacts/report.md`)와 현재 Python·C 구현 비교 결과입니다.
@@ -45,7 +53,8 @@
 | 정상 유속 오경보 | 0.137 회/h (채널당, 73 h) |
 | 급속 주입 재현율 · 지연 중앙값 | 0.98 · 13 s |
 | 폐색 재현율 · 지연 중앙값 | 0.98 · 15 s |
-| Python ↔ C 펌웨어 일치 | 기본 8개 + 처방·센서 회귀 7개 시나리오, 6,232 스텝 불일치 0 |
+| 역류 · 외력 재현율 · 지연 중앙값 (300건) | 0.98 · 5~11 s, 정상 15 h 오경보 0 |
+| Python ↔ C 펌웨어 일치 | 17 시나리오 6,716 스텝 + 처방·센서 회귀 7개 2,368 스텝, 불일치 0 |
 
 > 모델 성능은 기존 합성 신호 평가 결과입니다. 이번 변경에서 모델을 재학습하지 않았습니다. Python과 C의 일치는 구현 간 비교 결과입니다. 소형 수액백에서는 소진 전에 백 미감지로 전환되는 사례가 있어 [실기 검증](docs/PLAY_STORE.md)이 필요합니다.
 
@@ -84,14 +93,14 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 
 - PC 브라우저(Chrome · Edge · 웨일 · Safari · Firefox)로 대시보드 주소에 접속하면 됩니다. 1366×768 노트북부터 2560×1440 모니터까지 맞춰 두었고, 큰 모니터에서는 침상 카드가 4~5열로 늘어나 한 화면에 더 많이 보입니다.
 - **바탕화면 앱으로 설치:** Chrome · Edge · 웨일에서는 상단 바의 **PC에 설치** 버튼(또는 주소창의 설치 아이콘)으로 설치합니다. 주소창 없는 별도 창으로 열리고 바탕화면 · 시작 메뉴 · 작업 표시줄에 아이콘이 생깁니다. 작업 표시줄 아이콘을 오른쪽 클릭하면 병동 · 알림 · 환자 목록으로 바로 갈 수 있습니다.
-- **바탕화면 알림:** 계정 · 설정 → PC에서 사용 → 알림 켜기. 다른 프로그램을 보고 있어도 응급 · 주의 알림이 화면 구석에 뜨고, 응급 알림은 누를 때까지 남습니다. 미확인 알림 수는 탭 · 창 제목에 `(2) INFULAB`처럼 표시됩니다.
+- **바탕화면 알림:** 계정 · 설정 → PC에서 사용 → 알림 켜기. 다른 프로그램을 보고 있어도 응급 · 주의 알림이 화면 구석에 뜨고, 응급 알림은 누를 때까지 남습니다. 미확인 알림 수는 탭 · 창 제목에 `(2) INFUTECH`처럼 표시됩니다.
 
 ## Android 앱 설치 (APK 2종)
 
 | 앱 | 대상 | 설치 페이지 | 파일 |
 |---|---|---|---|
-| **INFULAB** (간호사 대시보드) | 간호사 태블릿·휴대폰 | 대시보드 주소 + `/app/dashboard` | `web/public/download/infu-dashboard.apk` (3 MB) |
-| **INFULAB** (환자 앱) | 환자 휴대폰 | 대시보드 주소 + `/app` | `web/public/download/medipole.apk` (19 MB) |
+| **INFUTECH 대시보드** (간호사 대시보드) | 간호사 태블릿·휴대폰 | 대시보드 주소 + `/app/dashboard` | `web/public/download/infu-dashboard.apk` (3 MB) |
+| **INFUTECH** (환자 · 보호자 앱) | 환자 휴대폰 | 대시보드 주소 + `/app` | `web/public/download/medipole.apk` (19 MB) |
 
 대시보드 **계정 · 설정 → Android 앱 설치**에 두 앱의 QR이 있습니다.
 
@@ -103,7 +112,12 @@ Docker를 쓸 때는 `.env`에 `JWT_SECRET`(32자 이상)을 넣고 `docker comp
 - 직접 빌드: `cd dashboard-app && npm ci && npx cap sync android && cd android && ./gradlew assembleRelease`
 - 다른 주소를 열려면 `dashboard-app/capacitor.config.json`의 `server.url`을 바꿉니다.
 
-### 환자 앱 (INFULAB)
+### 환자 바로 보기 QR (설치 없이)
+
+- 대시보드 **환자 목록 → 바로 보기 QR**을 환자 휴대폰 카메라로 찍으면 앱 설치 · 로그인 없이 자기 수액 화면이 열립니다 (남은 양 · 끝나는 시간 · 간호사 호출).
+- 72시간 동안, 입원 중에만 열립니다. 인쇄해서 침상에 둘 수도 있습니다. 자세한 내용은 [`docs/DEPLOY.md`](docs/DEPLOY.md#환자-바로-보기-qr).
+
+### 환자 · 보호자 앱 (INFUTECH)
 
 - 설치 페이지: 대시보드 주소 뒤에 `/app` (예: https://infutech-demo.vercel.app/app). 로그인 없이 열립니다.
 - 간호사가 환자를 등록할 때 휴대폰·PIN을 넣으면 등록 직후 **설치 QR과 로그인 정보**가 뜹니다. 환자 목록의 **앱 설치 QR** 버튼으로도 열 수 있습니다.
@@ -131,8 +145,10 @@ make -C firmware/test/host
 - 보드 핀: `firmware/infu_pole/board.h` (회로도와 같음)
 - 빌드: `arduino-cli compile --fqbn esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashMode=opi,FlashSize=32M,PSRAM=opi,PartitionScheme=app5M_fat24M_32MB --library firmware/lib/infu_core firmware/infu_pole`
   또는 PlatformIO (`firmware/platformio.ini`)
-- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `id IVP-3A-01`, `server https://infutech-server.vercel.app`, `key <대시보드에서 발급한 장치 키>`
-  (사내 MQTT 브로커를 쓰면 `server` 대신 `mqtt mqtt://<브로커>:1883`), 빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`
+- 처음 설정 (시리얼 115200): `wifi <ssid> <pw>`, `id IVP-3A-01`, `mqtt mqtt://<브로커>:1883` (TLS는 `mqtts://…:8883`, 계정은 `mqttauth <user> <pw>`),
+  빈 갈고리에서 `tare <ch>`, 알려진 무게를 걸고 `cal <ch> <g>`. 로드셀을 일부만 연결했으면 `use 1,2`.
+  브로커에 붙으면 서버에 자동 등록됩니다. 빼낼 때는 `leave`, 다시 넣을 때는 `join`. 점검은 `status` · `buzz`.
+  (브로커 없이 서버리스 서버에 직접 붙일 때만 `server https://infutech-server.vercel.app` + `key <장치 키>`)
   — 자세한 절차: [`docs/DEPLOY.md`](docs/DEPLOY.md#실제-보드-연결-https)
 - Wi-Fi 비밀번호 등은 `secrets.h`(git 제외) 또는 NVS에만 저장합니다.
 

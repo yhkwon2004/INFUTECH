@@ -11,7 +11,7 @@ interface Stats {
   avgAckSeconds?: number; completedInfusions: number; model: { trainedAt: string; testAccuracy: number; params: number }
 }
 const TYPE: Record<string, string> = {
-  FREE_FLOW: '급속 의심', OCCLUSION: '폐색 의심', EMPTY: '소진', NURSE_CALL: '환자 호출', LOW: '잔량 부족', CHANGE_SOON: '교체 임박',
+  FREE_FLOW: '급속 의심', OCCLUSION: '폐색 의심', BACKFLOW: '역류·외력', POLE_FALL: '폴대 전도', SENSOR_FAULT: '센서 이상', EMPTY: '소진', NURSE_CALL: '환자 호출', LOW: '잔량 부족', CHANGE_SOON: '교체 임박',
   RATE_DEVIATION: '속도 불일치', DEVICE_OFFLINE: '오프라인', BATTERY_LOW: '배터리', RECOVERED: '회복', BAG_CHANGED: '백 교체', COMPLETED: '완료',
 }
 

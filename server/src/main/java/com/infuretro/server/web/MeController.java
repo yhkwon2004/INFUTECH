@@ -34,7 +34,13 @@ public class MeController {
 
     public record TokenReq(@NotBlank String token, String platform) {}
 
-    private long pid(Authentication a) { return CurrentUser.of(a).id(); }
+    /** 퇴원한 환자의 토큰(앱 로그인 · 바로 보기 QR)은 더 이상 쓸 수 없다. */
+    private long pid(Authentication a) {
+        long id = CurrentUser.of(a).id();
+        boolean active = patients.findById(id).map(p -> p.dischargedAt == null).orElse(false);
+        if (!active) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "퇴원 처리되어 더 이상 볼 수 없습니다");
+        return id;
+    }
 
     @GetMapping("/status")
     public Views.PatientStatus status(Authentication a) { return ward.patientStatus(pid(a)); }
@@ -45,7 +51,7 @@ public class MeController {
         var visible = new ArrayList<Alert>(NOTICE_LIMIT);
         boolean hasCall = false;
         for (Alert alert : alerts.findByPatientIdOrderByCreatedAtDesc(pid(a))) {
-            if (alert.type == Alert.Type.DEVICE_OFFLINE || alert.type == Alert.Type.BATTERY_LOW) continue;
+            if (alert.type == Alert.Type.DEVICE_OFFLINE || alert.type == Alert.Type.BATTERY_LOW || alert.type == Alert.Type.SENSOR_FAULT) continue;
             // 재호출·확인은 기존 알림의 생성 시각을 바꾸지 않는다. 최신 호출 한 건은 목록에 남긴다.
             if (visible.size() < NOTICE_LIMIT) visible.add(alert);
             else if (alert.type == Alert.Type.NURSE_CALL) visible.set(NOTICE_LIMIT - 1, alert);
@@ -78,7 +84,8 @@ public class MeController {
 
     static String friendly(Alert.Type t) {
         return switch (t) {
-            case FREE_FLOW, OCCLUSION -> "수액 흐름에 이상이 감지됐어요";
+            case FREE_FLOW, OCCLUSION, BACKFLOW -> "수액 흐름에 이상이 감지됐어요";
+            case POLE_FALL -> "폴대가 넘어진 것으로 감지됐어요";
             case EMPTY -> "수액 소진 알림이 발생했어요";
             case LOW, CHANGE_SOON -> "수액이 거의 다 들어갔어요";
             case NURSE_CALL -> "간호사를 호출했어요";

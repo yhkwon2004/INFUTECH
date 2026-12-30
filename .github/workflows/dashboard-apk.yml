@@ -1,4 +1,4 @@
-# 간호사 대시보드 Android 앱(INFU RETRO) APK 빌드
+# 간호사 대시보드 Android 앱(INFUTECH 대시보드) APK 빌드
 # 웹 대시보드(https://infutech-dashboard.vercel.app)를 여는 Capacitor 셸이라, 화면 변경은 웹 배포만으로 앱에 반영된다.
 # - dashboard-app/ 이 바뀌면 빌드해 Actions 아티팩트로 올린다.
 # - 수동 실행(publish=true) + 릴리스 서명 키가 있을 때만 /app/dashboard 의 APK를 교체한다.

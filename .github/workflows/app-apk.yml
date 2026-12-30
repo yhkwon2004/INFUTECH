@@ -1,4 +1,4 @@
-# 환자 앱(MEDIPOLE) Android APK 빌드
+# 환자 · 보호자 앱(INFUTECH) Android APK 빌드
 # - app/ 이 바뀌면 APK를 빌드해 Actions 아티팩트로 올린다.
 # - 수동 실행(publish=true) 시 대시보드 /app 에서 내려받는 APK(web/public/download)를 교체한다.
 #   교체는 릴리스 서명 키가 Secrets에 있을 때만 한다. 키가 매번 다르면 앱 업데이트가 안 되기 때문이다.

@@ -20,14 +20,15 @@ const hideCap = (page) => page.evaluate(() => { const el = document.getElementBy
 const ring = (loc) => loc.evaluate((el) => { el.style.transition = 'box-shadow .3s'; el.style.boxShadow = '0 0 0 4px rgba(37,99,235,.55)' });
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });   // 제품 장면의 영상 자동 재생
   const ctx = await b.newContext({ viewport: { width: 1600, height: 900 }, storageState: 'state.json',
     recordVideo: { dir: 'raw', size: { width: 1600, height: 900 } } });
   const p = await ctx.newPage();
   mark('start');
   await p.goto('http://localhost:8800/title.html'); mark('title'); await wait(6500);
   await p.goto('http://localhost:8800/problem.html'); mark('problem'); await wait(8000);
-  await p.goto('http://localhost:8800/device.html'); mark('device'); await wait(10500);
+  await p.goto('http://localhost:8800/device.html'); mark('device'); await wait(13500);   // 실제 제품 사진 → 3D 설계 렌더
+  await p.goto('http://localhost:8800/live.html'); mark('live'); await wait(11200);       // 실제 시연 촬영
 
   // ── 간호사 대시보드 ─────────────────────────────
   await p.goto('http://localhost:5175/'); await p.waitForSelector('text=병동 현황'); await wait(1200); mark('ward');

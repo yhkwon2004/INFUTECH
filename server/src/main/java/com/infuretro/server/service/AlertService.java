@@ -113,8 +113,11 @@ public class AlertService {
         String who = nurses.findById(nurseId).map(n -> n.name).orElse("");
         if (a.infusionId != null) records.save(InfusionRecord.of(a.infusionId, "ACK", a.type.text + " — " + who + " 확인", nurseId));
         // 장치에 확인 전달 → 부저 정지 · 상태기계 RECOVER
-        if (a.poleId != null && a.channel != null && (a.type == Alert.Type.FREE_FLOW || a.type == Alert.Type.OCCLUSION || a.type == Alert.Type.EMPTY))
+        if (a.poleId != null && a.channel != null && (a.type == Alert.Type.FREE_FLOW || a.type == Alert.Type.OCCLUSION
+                || a.type == Alert.Type.BACKFLOW || a.type == Alert.Type.EMPTY))
             mqtt.command(a.poleId, Map.of("type", "ack", "ch", a.channel, "id", String.valueOf(a.id)));
+        else if (a.poleId != null && a.type == Alert.Type.POLE_FALL)       // ch 없는 ack = 폴대 단위 경보 확인
+            mqtt.command(a.poleId, Map.of("type", "ack", "id", String.valueOf(a.id)));
         bc.alert(a, "acked");
         if (a.type == Alert.Type.NURSE_CALL) push.toPatient(a.patientId, "간호사 확인", who + " 간호사가 확인했어요.");
         return a;

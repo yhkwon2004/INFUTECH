@@ -11,6 +11,7 @@ static void to_idle(infu_channel_t *c) {
     c->warm = c->k_phase = 0; c->w0 = 0; c->vn = 0; c->vn0 = 0;
     memset(c->ring, 0, sizeof c->ring); c->n_states = 0;
     c->fsm = FSM_MONITOR; c->label_run = LAB_NONE; c->run = 0;
+    c->alarm = ALM_NONE; c->rev_run = 0; c->rev_mute = 0;
     c->flow = 0; c->big = 0;
     c->low_sent = c->empty_sent = false;
 }
@@ -29,7 +30,16 @@ void infu_channel_init(infu_channel_t *c, const infu_weights_t *W, double tare_g
 void infu_channel_ack(infu_channel_t *c) {
     if (c->fsm == FSM_ALARM || c->fsm == FSM_SUSPECT) {
         c->fsm = FSM_RECOVER; c->label_run = LAB_NONE; c->run = 0;
+        c->alarm = ALM_NONE; c->rev_run = 0; c->rev_mute = INFU_REV_WIN;
     }
+}
+
+/* 최근 REV_WIN초의 최저 칼만 무게 대비 현재 무게 증가량 [g] */
+static double rise(const infu_channel_t *c) {
+    int L = INFU_REV_WIN < c->hist_n - 1 ? INFU_REV_WIN : c->hist_n - 1;
+    double mn = c->hist[c->hist_n - 1 - L];
+    for (int i = c->hist_n - L; i < c->hist_n; i++) if (c->hist[i] < mn) mn = c->hist[i];
+    return c->w - mn;
 }
 
 double infu_remaining_ml(const infu_channel_t *c) {
@@ -106,7 +116,10 @@ static uint32_t run_fsm(infu_channel_t *c, infu_label_t label, double pmax) {
     c->label_run = label;
     if (c->run >= c->k_confirm && (!c->gate || physically_confirmed(c, label))) {
         c->fsm = FSM_ALARM;
-        return label == LAB_FREE_FLOW ? EV_ALARM_FREE_FLOW : EV_ALARM_OCCLUSION;
+        if (label == LAB_FREE_FLOW) { c->alarm = ALM_FREE_FLOW; return EV_ALARM_FREE_FLOW; }
+        /* 느려진 것이 아니라 무게가 도로 늘고 있으면 폐색이 아니라 역류 · 외력 */
+        if (rise(c) >= INFU_REV_G / 2) { c->alarm = ALM_BACKFLOW; return EV_ALARM_BACKFLOW; }
+        c->alarm = ALM_OCCLUSION; return EV_ALARM_OCCLUSION;
     }
     c->fsm = FSM_SUSPECT;
     return 0;
@@ -114,7 +127,7 @@ static uint32_t run_fsm(infu_channel_t *c, infu_label_t label, double pmax) {
 
 static void fill_out(const infu_channel_t *c, infu_output_t *o, uint32_t ev, int8_t s, double v) {
     o->t = c->t; o->phase = c->phase; o->w = c->has_w ? c->w : 0.0; o->v = v; o->s = s;
-    o->fsm = c->fsm; o->run = c->run; o->events = ev;
+    o->fsm = c->fsm; o->alarm = c->alarm; o->run = c->run; o->events = ev;
     o->flow_mlh = c->phase == PH_MONITOR ? c->flow * 3600.0 / INFU_DENSITY : 0.0;
     o->remaining_ml = infu_remaining_ml(c);
     o->eta_s = (c->phase == PH_MONITOR && c->flow > 1e-4) ? o->remaining_ml / (c->flow / INFU_DENSITY) : -1.0;
@@ -187,6 +200,15 @@ void infu_channel_step(infu_channel_t *c, double z, infu_output_t *o) {
             double lo = c->vn0 * (1 - INFU_VN_BOUND), hi = c->vn0 * (1 + INFU_VN_BOUND);
             c->vn = vn < lo ? lo : (vn > hi ? hi : vn);
         }
+        /* 트랙 2: 무게 역증가 (역류 · 외력) */
+        if (c->rev_mute > 0) { c->rev_mute--; c->rev_run = 0; }
+        else if (rise(c) >= INFU_REV_G) c->rev_run++;
+        else c->rev_run = 0;
+        /* 폐색으로 먼저 알린 뒤라도 무게가 도로 늘면 역류 · 외력으로 바꿔 알린다 */
+        if (c->rev_run >= INFU_REV_HOLD && (c->fsm == FSM_MONITOR || c->fsm == FSM_SUSPECT || c->alarm == ALM_OCCLUSION)) {
+            c->fsm = FSM_ALARM; c->label_run = LAB_NONE; c->run = 0;
+            c->alarm = ALM_BACKFLOW; ev |= EV_ALARM_BACKFLOW;
+        }
         if (c->n_states >= INFU_WINDOW && c->W) {
             infu_cnn_forward(c->W, c->ring, o->probs);
             int ki = 0;
@@ -198,9 +220,48 @@ void infu_channel_step(infu_channel_t *c, double z, infu_output_t *o) {
     if (monitoring) {
         double rem = infu_remaining_ml(c);
         if (rem <= INFU_EMPTY_ML && !c->empty_sent) { c->empty_sent = true; ev |= EV_EMPTY; }
-        else if (100.0 * rem / c->bag_ml < INFU_LOW_PCT && !c->low_sent) { c->low_sent = true; ev |= EV_LOW; }
+        else if (rem <= (INFU_LOW_ML < INFU_LOW_FRAC * c->bag_ml ? INFU_LOW_ML : INFU_LOW_FRAC * c->bag_ml) && !c->low_sent) {
+            c->low_sent = true; ev |= EV_LOW;
+        }
     }
     fill_out(c, o, ev, s, v);
+}
+
+/* ── 폴대 단위: 충격 · 전도 (core.py PoleGuard) ─────────────────────── */
+void infu_pole_init(infu_pole_t *p) {
+    memset(p, 0, sizeof *p);
+    for (int i = 0; i < INFU_N_CH; i++) p->lost_t[i] = -1000000;
+    p->shock_t = -1000000; p->impact_t = -1000000;
+}
+
+void infu_pole_ack(infu_pole_t *p) { p->fallen = false; p->up_run = 0; }
+
+uint32_t infu_pole_step(infu_pole_t *p, const double z[INFU_N_CH], const double spread[INFU_N_CH]) {
+    p->t++;
+    int n_shock = 0, n_loaded = 0, n_tilt = 0, n_lost = 0;
+    for (int i = 0; i < INFU_N_CH; i++) if (spread[i] >= INFU_SHOCK_G) n_shock++;
+    if (n_shock >= 2) p->shock_t = p->t;
+    for (int i = 0; i < INFU_N_CH; i++) {
+        bool now = z[i] >= INFU_MIN_BAG_G;
+        if (p->loaded[i] && !now) p->lost_t[i] = p->t;
+        p->loaded[i] = now;
+        if (now) n_loaded++;
+        else if (p->t - p->lost_t[i] > INFU_IDLE_STABLE) {      /* 한동안 비어 있던 갈고리만 영점 비교 */
+            if (fabs(z[i] - p->base[i]) >= INFU_TILT_G) n_tilt++;
+            p->base[i] += INFU_BASE_ALPHA * (z[i] - p->base[i]);
+        }
+    }
+    if (p->fallen) {
+        p->up_run = n_loaded > 0 ? p->up_run + 1 : 0;
+        if (p->up_run >= INFU_FALL_CLEAR) { p->fallen = false; p->up_run = 0; return EVP_UPRIGHT; }
+        return 0;
+    }
+    for (int i = 0; i < INFU_N_CH; i++) if (p->t - p->lost_t[i] <= INFU_FALL_WIN) n_lost++;
+    if (n_loaded == 0 && n_lost >= 1 && (n_lost >= 2 || p->t - p->shock_t <= INFU_FALL_WIN || n_tilt >= 1)) {
+        p->fallen = true; p->up_run = 0; return EVP_FALL;
+    }
+    if (n_shock >= 2 && p->t - p->impact_t > INFU_IMPACT_COOLDOWN) { p->impact_t = p->t; return EVP_IMPACT; }
+    return 0;
 }
 
 /* ── CNN ───────────────────────────────────────────────────────────── */
@@ -257,4 +318,8 @@ const char *infu_fsm_name(infu_fsm_t f) {
 const char *infu_label_name(infu_label_t l) {
     static const char *n[] = {"NORMAL", "FREE_FLOW", "OCCLUSION"};
     return l == LAB_NONE ? "" : n[l];
+}
+const char *infu_alarm_name(infu_alarm_t a) {
+    static const char *n[] = {"FREE_FLOW", "OCCLUSION", "BACKFLOW"};
+    return a == ALM_NONE ? "" : n[a];
 }

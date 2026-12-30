@@ -23,9 +23,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class PatientController {
     private final PatientRepo patients; private final BedRepo beds; private final NurseRepo nurses; private final InfusionRepo infusions;
     private final AlertRepo alerts; private final WardService ward; private final Broadcaster bc; private final PasswordEncoder enc;
+    private final com.infuretro.server.config.JwtService jwt;
 
     public PatientController(PatientRepo patients, BedRepo beds, NurseRepo nurses, InfusionRepo infusions, AlertRepo alerts,
-                             WardService ward, Broadcaster bc, PasswordEncoder enc) {
+                             WardService ward, Broadcaster bc, PasswordEncoder enc, com.infuretro.server.config.JwtService jwt) {
+        this.jwt = jwt;
         this.patients = patients; this.beds = beds; this.nurses = nurses; this.infusions = infusions; this.alerts = alerts;
         this.ward = ward; this.bc = bc; this.enc = enc;
     }
@@ -77,6 +79,22 @@ public class PatientController {
         bc.bedOfPatient(p.id);
         return ward.patientView(p);
     }
+
+    /**
+     * 환자 바로 보기 링크: QR을 찍으면 앱 설치 · 로그인 없이 자기 수액 상태 화면(/p)이 열린다.
+     * 그 환자 한 명의 조회 · 간호사 호출만 되는 토큰이고, 72시간 뒤 또는 퇴원하면 쓸 수 없다.
+     */
+    @PostMapping("/{id}/quick-link")
+    public java.util.Map<String, Object> quickLink(@PathVariable long id, Authentication auth) {
+        Patient p = patients.findById(id).orElseThrow();
+        String wardId = p.bed == null ? null : p.bed.room.wardId;
+        if (p.dischargedAt != null || (wardId != null && !wardId.equals(CurrentUser.of(auth).wardId())))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "이 병동의 입원 환자가 아닙니다");
+        java.time.Duration ttl = java.time.Duration.ofHours(QUICK_LINK_HOURS);
+        String token = jwt.issue("patient:" + p.id, "PATIENT", wardId, p.name, ttl);
+        return java.util.Map.of("token", token, "path", "/p", "expiresAt", java.time.Instant.now().plus(ttl), "hours", QUICK_LINK_HOURS);
+    }
+    private static final int QUICK_LINK_HOURS = 72;
 
     @PostMapping("/{id}/discharge")
     @Transactional
