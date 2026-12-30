@@ -303,6 +303,12 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
         : color === 'ORANGE' ? '곧 교체 시간입니다' : '순조롭게 투여 중 ✓'
       return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: true, serverTime: iso() }
     }
+    if (p === '/me/alerts') {
+      const nice: Record<string, string> = { FREE_FLOW: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요', OCCLUSION: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요',
+        BACKFLOW: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요', POLE_FALL: '폴대가 넘어진 것 같아 간호사에게 알렸어요', EMPTY: '수액이 다 들어갔어요. 간호사가 곧 옵니다',
+        LOW: '수액이 거의 다 들어갔어요', NURSE_CALL: '간호사를 호출했어요' }
+      return alerts.filter((a) => a.patientId === pt.id).slice(0, 30).map((a) => ({ id: a.id, type: a.type, message: nice[a.type] ?? a.message, status: a.status, createdAt: a.createdAt }))
+    }
     if (p === '/me/call-nurse' && method === 'POST') { raise('NURSE_CALL', pt); return { message: '간호사에게 알렸어요. 곧 방문합니다.' } }
     return notFound()
   }
