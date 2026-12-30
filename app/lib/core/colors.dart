@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// MEDIPOLE 색 (기존 앱 디자인 유지)
+/// INFUTECH 환자 · 보호자 앱 색 (기존 앱 디자인 유지)
 class AppColors {
   AppColors._();
   static const primary = Color(0xFF1E88E5);

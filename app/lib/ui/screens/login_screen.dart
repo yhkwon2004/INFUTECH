@@ -61,7 +61,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: const Icon(Icons.water_drop_rounded, size: 46, color: Colors.white),
                   ),
                   const SizedBox(height: 12),
-                  const Text('MEDIPOLE',
+                  const Text('INFUTECH',
                       style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 2)),
                   const Text('내 수액, 한눈에 · 언제든 간호사 호출', style: TextStyle(color: Colors.white, fontSize: 15)),
                   const SizedBox(height: 28),

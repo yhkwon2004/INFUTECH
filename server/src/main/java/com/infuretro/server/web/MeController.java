@@ -30,7 +30,13 @@ public class MeController {
 
     public record TokenReq(@NotBlank String token, String platform) {}
 
-    private long pid(Authentication a) { return CurrentUser.of(a).id(); }
+    /** 퇴원한 환자의 토큰(앱 로그인 · 바로 보기 QR)은 더 이상 쓸 수 없다. */
+    private long pid(Authentication a) {
+        long id = CurrentUser.of(a).id();
+        boolean active = patients.findById(id).map(p -> p.dischargedAt == null).orElse(false);
+        if (!active) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.UNAUTHORIZED, "퇴원 처리되어 더 이상 볼 수 없습니다");
+        return id;
+    }
 
     @GetMapping("/status")
     public Views.PatientStatus status(Authentication a) { return ward.patientStatus(pid(a)); }

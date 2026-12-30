@@ -19,7 +19,7 @@
 | `firmware/` | PlatformIO(ESP32-S3, Arduino). `lib/infu_core`는 하드웨어 독립 C 코드로 PC에서 골든 벡터 테스트 |
 | `server/` | Spring Boot 3.5 / Java 21 — MQTT 수집, REST, STOMP, 알림 엔진, JWT 인증, Flyway |
 | `web/` | React 19 + Vite + TypeScript + Tailwind 4 — 간호사 대시보드 |
-| `app/` | Flutter — 환자 · 보호자 앱 (기존 MEDIPOLE 화면 계승) |
+| `app/` | Flutter — 환자 · 보호자 앱 INFUTECH (기존 MEDIPOLE 화면 계승) |
 | `simulator/` | 폴대 N대 × 4채널 가상 장치 (Python, MQTT) |
 | `broker/` | Mosquitto 설정, `docker-compose.yml` |
 

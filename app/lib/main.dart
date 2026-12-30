@@ -23,7 +23,7 @@ class MediPoleApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: appState,
       builder: (context, _) => MaterialApp(
-        title: 'MEDIPOLE',
+        title: 'INFUTECH',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary),

@@ -44,3 +44,16 @@
 
 - 첫 화면(병동 현황)은 판단에 필요한 값만: 잔량 %, 남은 mL, 종료 예상, 상태 한 줄.
 - 알림의 AI 근거는 한 줄 요약(“AI 급속 98 % · 서버 일치”)만 보이고, 패턴은 ‘근거’를 눌러야 펼쳐진다.
+
+## 환자 화면 (/p · 환자 앱)
+
+간호사 대시보드와 달리 환자 화면은 환자 · 보호자 앱 INFUTECH의 색과 구성을 그대로 쓴다 (`app/lib/core/colors.dart`, 웹은 `pt-*` 토큰).
+하늘색 머리 영역(이름 | 침상, 남은 mL, 상태 알약) → 수액별 원형 잔량 카드 → 투약 정보 → 알림 → 화면 아래 고정된 빨간 '간호사 호출'.
+글자는 15 px 이상, 누르는 곳은 44 px 이상, 'A+'로 전체를 15 % 키울 수 있다. `pt-*` 색은 이 화면 밖에서 쓰지 않는다.
+
+## 이름 · 로고
+
+- 회사 · 앱 이름은 **INFUTECH**. 환자 · 보호자 앱은 `INFUTECH`, 간호사 대시보드 앱은 `INFUTECH 대시보드`. 장치(폴대 모듈) 제품명은 INFU RETRO.
+- 로고는 홈페이지 저장소(`infutech-homepage/assets/brand`)의 것을 쓴다. 아이콘은 `python3 tools/brand/make_icons.py`로 다시 만든다 (원본: `tools/brand/src/`).
+- 패키지 ID(`com.infuretro.medipole`)와 내려받기 파일 이름(`medipole.apk`, `infu-dashboard.apk`)은 바꾸지 않는다 — 기존 설치본 업데이트와 이미 나간 QR 주소가 깨진다.
+

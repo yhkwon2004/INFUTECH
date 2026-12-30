@@ -22,6 +22,17 @@
   --color-danger: #dc2626;
   --color-danger-soft: #fdefef;
   --color-off: #9ca3af;
+  /* 환자 화면(/p) 전용 — 환자 · 보호자 앱 INFUTECH(app/lib/core/colors.dart)과 같은 색 */
+  --color-pt-sky: #4dd0e1;
+  --color-pt-sky-2: #26c6da;
+  --color-pt-bg: #f5f7fa;
+  --color-pt-text: #263238;
+  --color-pt-sub: #78909c;
+  --color-pt-ok: #4caf50;
+  --color-pt-warn: #ffa726;
+  --color-pt-danger: #e53935;
+  --color-pt-call: #f4511e;
+  --color-pt-blue: #1e88e5;
 }
 
 html, body, #root { height: 100%; }
