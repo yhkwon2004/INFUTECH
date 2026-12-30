@@ -6,6 +6,7 @@
  * 경보는 '확인 · 조치'를 누르면 회복으로 넘어가고, 약 4분 뒤 다시 일어난다.
  */
 import TRACES from './traces.json'
+import { DT, kfInit, kfStep, type Kf } from './estimator'
 import type { AlertView, BedView, Color, InfusionView, NurseView, Overview, PatientView, RecordView, SamplePoint, Workload } from '../types'
 
 export class DemoError extends Error {
@@ -35,8 +36,10 @@ const EVENT_TIMES: [number, Kind][] = [
   [195, 'slow_flow'],      // 195~238초  저속
   [250, 'sensor_error'],   // 250~278초  센서 오류
 ]
+let speed = 10                         // 배속: 1초에 데이터 speed 초가 흐른다 (10 = 1초에 한 행). 시연 패널에서 바꾼다
+let rowNo = 0                          // 지금까지 재생한 행 수 (시점표 기준)
+let frac = 0                           // 다음 행까지 진행한 비율 0~1 — 행 사이에는 추정한 속도로 잔량을 이어 그린다
 let auto = true                        // 꺼 두면 시점표가 멈추고, 시연 패널에서 누른 상황만 나온다
-const GATE_ML = 20                     // 한 행에 잔량이 이만큼 튀면(당김 · 큰 흔들림) 그 값은 버린다 — 장치의 이상치 게이트와 같은 역할
 const CONFIRM = 3                      // 같은 라벨이 3행(데이터 30초) 이어지면 알림 · 해제
 const SPEED = 10                       // 잔량이 실제보다 10배 빨리 줄어 화면 변화가 보이게
 const now = () => Date.now()
@@ -48,7 +51,7 @@ interface Patient { id: number; name: string; birthDate: string; sex: string; ph
 interface Inf {
   id: number; patientId: number; poleId: string; channel: number; drugName: string; volumeMl: number; rxRateMlh?: number; dripSet: number
   status: InfusionView['status']; startedAt?: number; remainingMl: number; baseRate: number; flow: number
-  anomaly?: Anomaly; fsm: string; play?: Play; hist: number[]; csvLabel: string; labelRun: number; normalRun: number; sway?: boolean; label: string; probs: number[]; recovering?: number; emptySince?: number
+  anomaly?: Anomaly; fsm: string; play?: Play; hist: number[]; kf?: Kf; csvLabel: string; labelRun: number; normalRun: number; sway?: boolean; label: string; probs: number[]; recovering?: number; emptySince?: number
   series: SamplePoint[]; records: RecordView[]
 }
 interface Bed { id: number; label: string; room: string; position: number }
@@ -148,7 +151,7 @@ function loadEnv(key: string) {
   const big = infs.filter((i) => i.volumeMl >= 200)
   SCHEDULE = EVENT_TIMES.map(([at, kind], n) => ({ at, kind, inf: big[n % big.length].id }))
   callPatient = patients[Math.min(1, patients.length - 1)].id
-  started = now()
+  rowNo = 0; frac = 0
 }
 const alerts: Alert[] = []
 // 데모 구글 이메일 → 간호사 id (새로고침해도 유지되도록 localStorage)
@@ -176,10 +179,12 @@ function patientView(p: Patient): PatientView {
 }
 function infView(i: Inf): InfusionView {
   const running = i.status === 'RUNNING' && i.flow > 1
+  // 행 사이(다음 측정까지)는 추정한 속도로 줄어드는 양을 이어 그린다 → 잔량이 0.1 mL 단위로 끊김 없이 내려간다
+  const rem = Math.max(0, i.remainingMl - (running && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
   return { id: i.id, channel: i.channel, drugName: i.drugName, volumeMl: i.volumeMl, rxRateMlh: i.rxRateMlh, dripSet: i.dripSet, status: i.status,
-    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: Math.round(i.remainingMl * 10) / 10, remainingPct: pct(i),
-    flowMlh: i.status === 'RUNNING' ? Math.round(i.flow) : undefined,
-    etaAt: running ? iso(now() + (i.remainingMl / (i.flow * SPEED)) * 3600e3) : undefined,
+    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: Math.round(rem * 10) / 10, remainingPct: Math.round((1000 * rem) / i.volumeMl) / 10,
+    flowMlh: i.status === 'RUNNING' ? Math.round(i.flow * 10) / 10 : undefined,
+    etaAt: running ? iso(now() + ((rem / i.flow) * 3600e3) / speed) : undefined,
     phase: 'MONITOR', fsm: i.fsm, label: i.label, probs: i.probs, color: infColor(i), updatedAt: iso() }
 }
 function alertView(a: Alert): AlertView { return { ...a } }
@@ -250,7 +255,7 @@ function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = 
 // ── 시뮬레이션 (2초마다) ────────────────────────────────────────────────
 type Emit = { bed(b: BedView): void; alert(a: AlertView, ev: string): void }
 const emit: Emit = { bed: () => undefined, alert: () => undefined }
-let started = 0
+
 let running = false
 loadEnv(envKey)
 function startSeg(inf: Inf, kind: Kind, abs?: number, skip = 0) {
@@ -260,8 +265,8 @@ function startSeg(inf: Inf, kind: Kind, abs?: number, skip = 0) {
 const resolveFor = (inf: Inf, types: string[]) =>
   alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED' && types.includes(a.type)).forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
 
-function tick() {
-  const cyc = Math.floor((now() - started) / 1000) % CYCLE
+function stepRow() {
+  const cyc = rowNo++ % CYCLE
   if (auto && cyc === CALL_AT) { const p = patients.find((x) => x.id === callPatient); if (p) raise('NURSE_CALL', p) }
   // 아무도 확인하지 않은 호출은 40초 뒤 간호사가 다녀간 것으로 보고 닫는다 (데모가 다음 상황으로 넘어가게)
   alerts.filter((a) => a.type === 'NURSE_CALL' && a.status !== 'RESOLVED' && now() - Date.parse(a.createdAt) > 40e3)
@@ -277,7 +282,7 @@ function tick() {
     if (inf.status === 'RUNNING' && inf.remainingMl <= 10) {
       inf.emptySince ??= now()
       if (now() - inf.emptySince > 60e3) {
-        inf.remainingMl = inf.volumeMl; inf.emptySince = undefined; inf.fsm = 'MONITOR'; inf.play = undefined; inf.hist = []
+        inf.remainingMl = inf.volumeMl; inf.emptySince = undefined; inf.fsm = 'MONITOR'; inf.play = undefined; inf.hist = []; inf.kf = undefined
         inf.records.push({ id: ++seq, ts: iso(), kind: 'BAG_CHANGED', detail: `새 백 교체 (CH${inf.channel})` })
         alerts.filter((a) => a.infusionId === inf.id && a.status === 'OPEN').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
       }
@@ -295,17 +300,12 @@ function tick() {
     }
     const pl = inf.play!, w = pl.seg.w[pl.i], lab = pl.seg.label[pl.i]; pl.i++
     // 무게 → 잔량: 구간 시작 무게 대비 줄어든 양을 이 처방 속도에 맞춰 환산. 1초(1행) 값은 흔들림이 섞여 있어 중앙값 3개 + 지수평균으로 거른다.
-    if (w != null) {
-      const meas = pl.abs != null ? Math.max(0, (w - pl.abs) / pl.seg.density) : pl.base - ((pl.w0 - w) / pl.seg.density) * (rx / pl.seg.rxMlh)
-      const jump = pl.abs == null && pl.i > 1 && Math.abs(meas - inf.remainingMl) > GATE_ML
-      inf.hist.push(jump ? inf.remainingMl : meas); if (inf.hist.length > 12) inf.hist.shift()
-      const m3 = inf.hist.slice(-3).sort((x, y) => x - y)[Math.floor(Math.min(3, inf.hist.length) / 2)]
-      const prev = inf.remainingMl
-      inf.remainingMl = Math.max(0, Math.min(inf.volumeMl, pl.i === 1 || pl.abs != null && pl.i <= 3 ? m3 : prev + 0.5 * (m3 - prev)))
-      // 유속: 최근 6행(데이터 1분)의 잔량 기울기 [mL/h]
-      const n = Math.min(6, inf.hist.length - 1)
-      if (n >= 2 && lab !== 'sway' && lab !== 'line_pull') { const f = ((inf.hist[inf.hist.length - 1 - n] - inf.hist[inf.hist.length - 1]) / (n * TRACES.meta.rowSec)) * 3600; inf.flow = Math.max(0, 0.6 * inf.flow + 0.4 * f) }
-    }
+    // 무게 → 잔량 측정값: 구간 시작 무게 대비 줄어든 양을 이 처방 속도에 맞춰 환산한다. 측정값에는 흔들림 · 당김이 그대로 섞여 있다.
+    const meas = w == null ? null : pl.abs != null ? Math.max(0, (w - pl.abs) / pl.seg.density) : pl.base - ((pl.w0 - w) / pl.seg.density) * (rx / pl.seg.rxMlh)
+    // 잔량 · 유속 추정: 2상태 칼만 필터 (estimator.ts). 값이 없으면(센서 오류) 예측만 이어 간다.
+    if (!inf.kf || (pl.abs != null && pl.i === 1)) { if (meas != null) inf.kf = kfInit(meas, rx) }
+    else kfStep(inf.kf, meas, rx)
+    if (inf.kf) { inf.remainingMl = Math.min(inf.volumeMl, inf.kf.v); inf.flow = inf.kf.r * 3600 }
     // 상태: 데이터셋의 상태 라벨을 따른다. 같은 라벨이 CONFIRM 행 이어지면 알림, 정상이 CONFIRM 행 이어지면 해제
     inf.labelRun = lab === inf.csvLabel ? inf.labelRun + 1 : 1; inf.csvLabel = lab
     inf.normalRun = lab === 'normal' ? inf.normalRun + 1 : 0
@@ -337,7 +337,16 @@ function tick() {
     }
   }
   for (const p of poles) p.battery = p.usb ? Math.min(100, p.battery + 0.005) : Math.max(5, p.battery - 0.0015)
-  for (const b of beds) emit.bed(bedView(b))
+}
+
+/** 0.25초마다: 배속만큼 데이터 시간을 흘려 행을 재생하고, 행 사이에서도 화면을 갱신한다. */
+const TICK_MS = 250
+function tick() {
+  frac += (TICK_MS / 1000) * (speed / DT)
+  let n = 0
+  while (frac >= 1 && n++ < 20) { frac -= 1; stepRow() }
+  if (frac >= 1) frac = 0
+  for (const b of beds) if (patientOnBed(b.id)) emit.bed(bedView(b))
 }
 
 // ── 시연 제어 (DemoPanel) ──────────────────────────────────────────────
@@ -350,17 +359,19 @@ export const DEMO_KINDS: { key: string; label: string; hint: string }[] = [
 export const demoControl = {
   envs: Object.entries(ENVS).map(([key, e]) => ({ key, name: e.name, desc: e.desc })),
   get() {
-    const cyc = Math.floor((now() - started) / 1000) % CYCLE
+    const cyc = rowNo % CYCLE
     const nx = [...SCHEDULE].sort((a, b) => ((a.at - cyc + CYCLE) % CYCLE) - ((b.at - cyc + CYCLE) % CYCLE))[0]
     const ni = nx && infs.find((i) => i.id === nx.inf), np = ni && patients.find((p) => p.id === ni.patientId)
     return {
-      env: envKey, auto, cyc, cycle: CYCLE,
-      next: nx && { label: DEMO_KINDS.find((k) => k.key === nx.kind)?.label ?? nx.kind, bed: bedOf(np?.bedId)?.label ?? '', inSec: (nx.at - cyc + CYCLE) % CYCLE },
+      env: envKey, auto, speed, cyc, cycle: CYCLE,
+      next: nx && { label: DEMO_KINDS.find((k) => k.key === nx.kind)?.label ?? nx.kind, bed: bedOf(np?.bedId)?.label ?? '', inSec: Math.round((((nx.at - cyc + CYCLE) % CYCLE) * DT) / speed) },
       beds: patients.map((p) => ({ label: bedOf(p.bedId)?.label ?? '', name: mask(p.name) })),
     }
   },
   setEnv(key: string) { if (ENVS[key]) { loadEnv(key); for (const b of beds) emit.bed(bedView(b)) } },
   setAuto(v: boolean) { auto = v },
+  /** 배속: 1 = 실시간(10초에 한 번 측정), 10 = 기본, 30 = 빠르게 */
+  setSpeed(v: number) { if ([1, 5, 10, 30].includes(v)) speed = v },
   restart() { loadEnv(envKey); for (const b of beds) emit.bed(bedView(b)) },
   /** 지금 바로 상황을 낸다. bed 를 주지 않으면 정상으로 돌고 있는 수액 중 잔량이 가장 많은 것에 낸다. 앞의 정상 구간은 3행만 남기고 건너뛴다. */
   trigger(kind: string, bed?: string): string {
@@ -373,7 +384,7 @@ export const demoControl = {
     const where = `${bedOf(patients.find((p) => p.id === inf.patientId)?.bedId)?.label} CH${inf.channel}`
     if (kind === 'low_volume') {
       const end = SEG.low_then_complete, empty = end.w[end.w.length - 1] ?? 0
-      inf.remainingMl = ((end.w[0] ?? 0) - empty) / end.density; inf.hist = []; startSeg(inf, 'low_then_complete', empty)
+      inf.remainingMl = ((end.w[0] ?? 0) - empty) / end.density; inf.hist = []; inf.kf = undefined; startSeg(inf, 'low_then_complete', empty)
       return `${where} 잔량 부족 → 완료`
     }
     if (!(kind in SEG)) return '알 수 없는 상황'
@@ -384,7 +395,7 @@ export const demoControl = {
 
 export function startDemo(e: Emit) {
   emit.bed = e.bed; emit.alert = e.alert
-  if (!running) { running = true; started = now(); setInterval(tick, 1000) }
+  if (!running) { running = true; setInterval(tick, TICK_MS) }
 }
 
 // ── REST 흉내 ──────────────────────────────────────────────────────────

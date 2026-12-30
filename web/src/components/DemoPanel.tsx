@@ -31,7 +31,7 @@ export default function DemoPanel() {
       <header className="flex items-center gap-2 border-b border-line px-4 py-3">
         <Presentation size={16} className="text-brand" />
         <h2 className="text-sm font-semibold">시연 패널</h2>
-        <span className="text-xs text-sub">CSV 데이터 · 10배속</span>
+        <span className="text-xs text-sub">CSV 데이터 · {st.speed === 1 ? '실시간' : `${st.speed}배속`}</span>
         <button onClick={() => setOpen(false)} className="ml-auto rounded-lg p-2 hover:bg-canvas" aria-label="시연 패널 접기"><ChevronDown size={16} /></button>
       </header>
       <div className="space-y-4 p-4">
@@ -49,6 +49,9 @@ export default function DemoPanel() {
               className={`flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold ${st.auto ? 'bg-brand text-white' : 'border border-line text-ink'}`}>
               {st.auto ? <Pause size={14} /> : <Play size={14} />}{st.auto ? '자동 재생 중' : '자동 재생 꺼짐'}
             </button>
+            <select className="h-9 rounded-lg border border-line bg-white px-2 text-xs font-semibold outline-none focus:border-brand" value={st.speed} onChange={(e) => demoControl.setSpeed(Number(e.target.value))} aria-label="재생 속도">
+              <option value={1}>실시간</option><option value={5}>5배속</option><option value={10}>10배속</option><option value={30}>30배속</option>
+            </select>
             <button onClick={() => { demoControl.restart(); reload() }} className="flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-semibold hover:bg-canvas"><RotateCcw size={14} />처음부터</button>
           </div>
           {st.auto && st.next && (
