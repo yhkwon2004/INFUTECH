@@ -4,7 +4,7 @@
 **온디바이스 CNN 이상 탐지(급속 주입 · 폐색)**, 서버 · DB · 간호사 웹 대시보드 · 환자 앱으로 이루어진 병동 서비스입니다.
 설계 문서: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · 운영 배포: [`docs/DEPLOY.md`](docs/DEPLOY.md) · 디자인 규칙: [`docs/DESIGN.md`](docs/DESIGN.md) · 코드 지도: [`docs/CODEMAP.md`](docs/CODEMAP.md)
 
-**제품 소개 영상 (1분 38초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
+**제품 소개 영상 (1분 52초)**: [`docs/media/infutech-intro.mp4`](docs/media/infutech-intro.mp4)
 
 [![소개 영상](docs/media/infutech-intro-poster.jpg)](docs/media/infutech-intro.mp4)
 

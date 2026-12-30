@@ -1,4 +1,4 @@
-# 제품 소개 영상 만들기 (`docs/media/infutech-intro.mp4`, 약 1분 38초)
+# 제품 소개 영상 만들기 (`docs/media/infutech-intro.mp4`, 약 1분 52초)
 
 실제 서비스를 로컬에서 띄워 그대로 녹화한다 — 서버 · DB · 시뮬레이터 보드(실제 엣지 CNN) · 대시보드 · 환자 앱, 시연 환자 2명.
 
@@ -18,4 +18,8 @@ cd tools/promo/scenes && python -m http.server 8800
 node record.cjs     # raw/*.webm → ffmpeg 로 1920×1080 mp4
 ```
 
-장면: 제목 → 문제 → 제품(조립 · 분해) → 병동 현황 → 급속 주입 발생 · 경보 → 상세 · AI 근거 · 확인 → 환자 앱 호출 → 호출 수신 → 통계 → 마무리.
+제품 장면은 그린 그림이 아니라 발표 자료의 실제 자료를 쓴다 (`scenes/product_*`):
+`product_photo.jpg`(폴대에 장착한 실제 제품 사진) · `product_render.webm`(하우징 3D 설계 렌더) · `product_live.webm`(실제 시연 촬영).
+이 두 장면만 바꿀 때는 전체를 다시 찍지 않고 `device.html` · `live.html`만 녹화해 ffmpeg로 기존 영상의 해당 구간에 이어 붙이면 된다.
+
+장면: 제목 → 문제 → 제품(실제 사진 → 3D 설계 렌더) → 실제 시연(폴대에 끼우고 수액백 걸기) → 병동 현황 → 급속 주입 발생 · 경보 → 상세 · AI 근거 · 확인 → 환자 앱 호출 → 호출 수신 → 통계 → 마무리.
