@@ -1,7 +1,6 @@
 import { Client } from '@stomp/stompjs'
 import { clearWard, useAuth, useWard } from './store'
-import { api, DEMO } from './api'
-import { startDemo } from './demo/server'
+import { api, DEMO, loadDemo } from './api'
 import type { AlertView, BedView, Overview } from './types'
 import { alarm } from './sound'
 
@@ -35,14 +34,22 @@ export function connectLive() {
   if (DEMO) {
     useWard.getState().setLive(true)
     refresh().catch(() => undefined)
-    startDemo({
-      bed: (b) => { if (current()) useWard.getState().upsertBed(b) },
-      alert: (a, ev) => {
-        if (!current()) return
-        useWard.getState().upsertAlert(a)
-        if (ev === 'created' && a.status === 'OPEN') alarm(a)
-      },
+    let stopDemo: (() => void) | undefined
+    let cancelled = false
+    void loadDemo().then((demo) => {
+      if (cancelled || !current()) return
+      stopDemo = demo.startDemo({
+        bed: (b) => { if (current()) useWard.getState().upsertBed(b) },
+        alert: (a, ev) => {
+          if (!current()) return
+          useWard.getState().upsertAlert(a)
+          // 실제 연결과 같다: 새 알림 · 반복 발생 · 미확인 승격(재알림) 때 소리가 난다
+          if (a.status === 'OPEN' && (ev === 'created' || ev === 'repeat' || ev === 'escalated')) alarm(a)
+        },
+        sync: (o) => { if (current()) useWard.getState().resync(o) },
+      })
     })
+    stop = () => { cancelled = true; stopDemo?.() }
     return
   }
 

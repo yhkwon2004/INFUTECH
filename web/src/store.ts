@@ -17,7 +17,10 @@ interface WardState {
   mode: 'ws' | 'poll'
   mutedUntil: number
   soundOn: boolean
+  /** 화면 시각이 통째로 바뀐 횟수 (데모의 시간 건너뛰기 · 초기화). 바뀌면 따로 조회해 둔 목록 · 그래프를 다시 읽는다. */
+  rev: number
   setOverview(o: Overview): void
+  resync(o: Overview): void
   upsertBed(b: BedView): void
   upsertAlert(a: AlertView): void
   setLive(v: boolean): void
@@ -45,8 +48,9 @@ function recount(o: Overview): Overview {
 }
 
 export const useWard = create<WardState>()((set) => ({
-  alerts: [], live: false, mode: 'ws', mutedUntil: 0, soundOn: true,
+  alerts: [], live: false, mode: 'ws', mutedUntil: 0, soundOn: true, rev: 0,
   setOverview: (o) => set({ overview: o, alerts: sortAlerts(o.openAlerts) }),
+  resync: (o) => set((s) => ({ overview: o, alerts: sortAlerts(o.openAlerts), rev: s.rev + 1 })),
   upsertBed: (b) => set((s) => {
     if (!s.overview) return {}
     const beds = s.overview.beds.map((x) => (x.bedId === b.bedId ? b : x))
