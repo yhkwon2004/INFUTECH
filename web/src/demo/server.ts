@@ -26,14 +26,16 @@ const LABEL_ALERT: Record<string, Anomaly | undefined> = {
 }
 /** 모의 상황 시점 (5분 주기, 초). 침상 · 채널마다 겹치지 않게 놓고, 한 상황이 끝나 정상으로 돌아온 뒤 다음 상황이 시작한다. */
 const CYCLE = 300
-const SCHEDULE: { at: number; bed: string; ch: number; kind: Kind }[] = [
-  { at: 30, bed: '301A-1', ch: 1, kind: 'fast_flow' },       //  30~ 67초  과속 (조절기 풀림)
-  { at: 80, bed: '301A-2', ch: 1, kind: 'occlusion' },       //  80~125초  막힘
-  { at: 135, bed: '301A-1', ch: 1, kind: 'sway' },           // 135~169초  흔들림 (알림 없음, 보정 표시)
-  { at: 175, bed: '301A-2', ch: 1, kind: 'line_pull' },      // 175~198초  라인 당김
-  { at: 205, bed: '301A-1', ch: 1, kind: 'slow_flow' },      // 205~248초  저속
-  { at: 255, bed: '301A-2', ch: 1, kind: 'sensor_error' },   // 255~283초  센서 오류
+const CALL_AT = 12
+const EVENT_TIMES: [number, Kind][] = [
+  [25, 'fast_flow'],       //  25~ 62초  과속 (조절기 풀림)
+  [70, 'occlusion'],       //  70~115초  막힘
+  [120, 'sway'],           // 120~154초  흔들림 (알림 없음, 보정 표시)
+  [160, 'line_pull'],      // 160~183초  라인 당김
+  [195, 'slow_flow'],      // 195~238초  저속
+  [250, 'sensor_error'],   // 250~278초  센서 오류
 ]
+let auto = true                        // 꺼 두면 시점표가 멈추고, 시연 패널에서 누른 상황만 나온다
 const GATE_ML = 20                     // 한 행에 잔량이 이만큼 튀면(당김 · 큰 흔들림) 그 값은 버린다 — 장치의 이상치 게이트와 같은 역할
 const CONFIRM = 3                      // 같은 라벨이 3행(데이터 30초) 이어지면 알림 · 해제
 const SPEED = 10                       // 잔량이 실제보다 10배 빨리 줄어 화면 변화가 보이게
@@ -63,48 +65,91 @@ const beds: Bed[] = []
 const poles: Pole[] = Array.from({ length: 10 }, (_, i) => ({
   id: `IVP-3A-${String(i + 1).padStart(2, '0')}`, bedId: i + 1, battery: 40 + ((i * 37) % 60), usb: i % 3 === 0, rssi: -50 - ((i * 7) % 20),
 }))
-/** 시연 환자 수 — 소개 영상 · 데모는 2명으로 간결하게 (늘리려면 이 값만 바꾼다) */
-const DEMO_PATIENTS = 2
-const people: [string, string, string, number][] = ([
-  ['김영희', '1948-03-02', 'F', 2], ['이철수', '1955-11-21', 'M', 2], ['박민준', '2016-07-14', 'M', 3], ['최지은', '1990-01-09', 'F', 2],
-  ['정우성', '1972-05-30', 'M', 3], ['한소윤', '1939-12-25', 'F', 1], ['오세훈', '1983-08-08', 'M', 3], ['윤하린', '2001-02-17', 'F', 2], ['강도현', '1966-10-03', 'M', 3],
-] as [string, string, string, number][]).slice(0, DEMO_PATIENTS)
-const patients: Patient[] = people.map(([name, birthDate, sex, nurseId], i) => ({
-  id: i + 1, name, birthDate, sex, nurseId, bedId: i + 1, phone: `010-1000-${String(i + 1).padStart(4, '0')}`, admittedAt: now() - (2 + i) * 86400e3,
-}))
-const rx: [string, number, number | undefined, number, number][][] = [   // 약품, 용량, 처방 유속, 점적, 남은 비율
-  [['생리식염수 0.9%', 500, 120, 20, 0.62], ['세프트리악손 1g (생리식염수 100mL)', 100, undefined, 20, 0.24]],
-  [['5% 포도당', 1000, 80, 20, 0.71]],
-  [['하트만 용액 (소아)', 250, 40, 60, 0.55]],
-  [['생리식염수 0.9%', 500, undefined, 20, 0.38], ['반코마이신 1g', 250, 125, 20, 0.12]],
-  [['5% 포도당 생리식염수', 1000, 100, 15, 0.83]],
-  [['알부민 20%', 100, 50, 20, 0.07]],
-  [['하트만 용액', 1000, 150, 20, 0.47]],
-  [['생리식염수 0.9%', 250, undefined, 20, 0.92]],
-  [['아미노산 영양수액', 500, 60, 20, 0.29]],
-].slice(0, DEMO_PATIENTS) as [string, number, number | undefined, number, number][][]
+// ── 시연 환경 ──────────────────────────────────────────────────────────
+// 병동 구성을 통째로 바꿔 가며 보여 준다. 정상 구간은 데이터셋에서 그 장소 · 환자군의 세션을 쓴다 (filler).
+type InfDef = [drug: string, volumeMl: number, rxMlh: number | undefined, dripSet: number, frac: number]
+interface EnvDef {
+  name: string; desc: string; rooms: [string, string]; filler: Kind
+  patients: { name: string; birth: string; sex: 'F' | 'M'; nurse: number; filler?: Kind; infs: InfDef[] }[]
+}
+const ENVS: Record<string, EnvDef> = {
+  ward: {
+    name: '내과 병동', desc: '성인 · 고령 환자, 20 gtt 세트, 60~150 mL/h', rooms: ['301A', '302A'], filler: 'normal_120',
+    patients: [
+      { name: '김영희', birth: '1948-03-02', sex: 'F', nurse: 2, filler: 'normal_ward_elderly', infs: [['생리식염수 0.9%', 500, 120, 20, 0.62], ['세프트리악손 1g (생리식염수 100mL)', 100, undefined, 20, 0.45]] },
+      { name: '이철수', birth: '1955-11-21', sex: 'M', nurse: 2, filler: 'normal_80', infs: [['5% 포도당', 1000, 80, 20, 0.71]] },
+      { name: '최지은', birth: '1990-01-09', sex: 'F', nurse: 3, infs: [['하트만 용액', 1000, 150, 20, 0.47]] },
+      { name: '한소윤', birth: '1939-12-25', sex: 'F', nurse: 1, filler: 'normal_ward_elderly', infs: [['아미노산 영양수액', 500, 60, 20, 0.33]] },
+    ],
+  },
+  peds: {
+    name: '소아 병동', desc: '소아 환자, 60 gtt 미세 점적 세트, 30~60 mL/h 저유속', rooms: ['501A', '502A'], filler: 'normal_ward_pediatric',
+    patients: [
+      { name: '박민준', birth: '2016-07-14', sex: 'M', nurse: 3, infs: [['하트만 용액 (소아)', 250, 40, 60, 0.55]] },
+      { name: '윤서아', birth: '2019-04-22', sex: 'F', nurse: 2, infs: [['5% 포도당 생리식염수', 500, 30, 60, 0.8]] },
+      { name: '강지호', birth: '2014-10-05', sex: 'M', nurse: 3, infs: [['생리식염수 0.9%', 250, 35, 60, 0.6], ['세프트리악손 500mg (생리식염수 100mL)', 100, 60, 60, 0.5]] },
+    ],
+  },
+  er: {
+    name: '응급실', desc: '급속 수액, 250~500 mL/h 고유속, 이동이 잦아 흔들림이 많음', rooms: ['101A', '102A'], filler: 'normal_er_adult',
+    patients: [
+      { name: '정우성', birth: '1972-05-30', sex: 'M', nurse: 3, infs: [['생리식염수 0.9%', 1000, 500, 20, 0.9]] },
+      { name: '오세훈', birth: '1983-08-08', sex: 'M', nurse: 2, infs: [['하트만 용액', 1000, 300, 20, 0.6]] },
+      { name: '강도현', birth: '1966-10-03', sex: 'M', nurse: 3, infs: [['생리식염수 0.9%', 500, 250, 20, 0.5], ['만니톨 20%', 250, 125, 20, 0.7]] },
+    ],
+  },
+  icu: {
+    name: '중환자실', desc: '한 폴대에 수액 3~4줄 동시 감시', rooms: ['201A', '202A'], filler: 'normal_icu_adult',
+    patients: [
+      { name: '서정호', birth: '1958-02-11', sex: 'M', nurse: 1, infs: [['생리식염수 0.9%', 1000, 80, 20, 0.66], ['반코마이신 1g', 250, 125, 20, 0.58], ['영양수액 (TPN)', 1000, 60, 20, 0.82], ['5% 포도당', 500, 40, 60, 0.4]] },
+      { name: '문영자', birth: '1944-09-19', sex: 'F', nurse: 2, infs: [['하트만 용액', 1000, 100, 20, 0.52], ['알부민 20%', 100, 50, 20, 0.6], ['세프트리악손 1g (생리식염수 100mL)', 100, 100, 20, 0.75]] },
+    ],
+  },
+}
+const ENV_KEY = 'infu-demo-env'
+let envKey = ENVS[localStorage.getItem(ENV_KEY) ?? ''] ? (localStorage.getItem(ENV_KEY) as string) : 'ward'
+const patients: Patient[] = []
 let seq = 1000
 const infs: Inf[] = []
-rx.forEach((list: [string, number, number | undefined, number, number][], pi: number) => list.forEach(([drugName, volumeMl, rxRateMlh, dripSet, frac], c) => {
-  const baseRate = rxRateMlh ?? 70 + ((pi * 29) % 90)
-  const inf: Inf = {
-    id: infs.length + 1, patientId: pi + 1, poleId: poles[pi].id, channel: c + 1, drugName, volumeMl, rxRateMlh, dripSet,
-    status: 'RUNNING', startedAt: now() - 3 * 3600e3, remainingMl: volumeMl * frac, baseRate, flow: baseRate,
-    fsm: 'MONITOR', label: 'NORMAL', probs: [0.98, 0.01, 0.01], series: [], records: [], hist: [], csvLabel: 'normal', labelRun: 0, normalRun: 0,
-  }
-  // 지난 90분 기록 (1분 간격)
-  for (let m = 90; m >= 1; m--) {
-    const rem = inf.remainingMl + (baseRate * SPEED * m) / 60
-    if (rem > volumeMl) continue
-    inf.series.push({ ts: iso(now() - m * 60e3), remainingMl: rem, flowMlh: baseRate * (1 + Math.sin(m / 5) * 0.05), pFreeFlow: 0.01, pOcclusion: 0.01, label: 'NORMAL' })
-  }
-  inf.records.push(
-    { id: ++seq, ts: iso(now() - 3.2 * 3600e3), kind: 'PRESCRIBED', detail: `${drugName} ${volumeMl} mL`, nurseName: nurses[people[pi][3] - 1].name },
-    { id: ++seq, ts: iso(now() - 3 * 3600e3), kind: 'STARTED', detail: '장치 감시 시작 — 투여 시작' },
-    { id: ++seq, ts: iso(now() - 2.95 * 3600e3), kind: 'MONITOR', detail: '기준 유속 확정 · 이상 감시 시작' },
-  )
-  infs.push(inf)
-}))
+const fillerOf = new Map<number, Kind>()
+let SCHEDULE: { at: number; inf: number; kind: Kind }[] = []
+let callPatient = 0
+
+/** 환경을 불러온다: 환자 · 투여 · 알림을 새로 만들고, 모의 상황 시점표를 그 환경의 수액에 나눠 맡긴다. */
+function loadEnv(key: string) {
+  const env = ENVS[key]; envKey = key; localStorage.setItem(ENV_KEY, key)
+  patients.length = 0; infs.length = 0; alerts.length = 0; fillerOf.clear()
+  beds.forEach((b, i) => { b.room = env.rooms[Math.floor(i / 6)]; b.label = `${b.room}-${b.position}` })
+  env.patients.forEach((d, pi) => {
+    patients.push({ id: pi + 1, name: d.name, birthDate: d.birth, sex: d.sex, nurseId: d.nurse, bedId: pi + 1, phone: `010-1000-${String(pi + 1).padStart(4, '0')}`, admittedAt: now() - (2 + pi) * 86400e3 })
+    d.infs.forEach(([drugName, volumeMl, rxRateMlh, dripSet, frac], c) => {
+      const baseRate = rxRateMlh ?? 70
+      const inf: Inf = {
+        id: infs.length + 1, patientId: pi + 1, poleId: poles[pi].id, channel: c + 1, drugName, volumeMl, rxRateMlh, dripSet,
+        status: 'RUNNING', startedAt: now() - 3 * 3600e3, remainingMl: volumeMl * frac, baseRate, flow: baseRate,
+        fsm: 'MONITOR', label: 'NORMAL', probs: [0.98, 0.01, 0.01], series: [], records: [], hist: [], csvLabel: 'normal', labelRun: 0, normalRun: 0,
+      }
+      // 지난 90분 기록 (1분 간격)
+      for (let m = 90; m >= 1; m--) {
+        const rem = inf.remainingMl + (baseRate * SPEED * m) / 60
+        if (rem > volumeMl) continue
+        inf.series.push({ ts: iso(now() - m * 60e3), remainingMl: rem, flowMlh: baseRate * (1 + Math.sin(m / 5) * 0.05), pFreeFlow: 0.01, pOcclusion: 0.01, label: 'NORMAL' })
+      }
+      inf.records.push(
+        { id: ++seq, ts: iso(now() - 3.2 * 3600e3), kind: 'PRESCRIBED', detail: `${drugName} ${volumeMl} mL`, nurseName: nurses[d.nurse - 1].name },
+        { id: ++seq, ts: iso(now() - 3 * 3600e3), kind: 'STARTED', detail: '장치 감시 시작 — 투여 시작' },
+        { id: ++seq, ts: iso(now() - 2.95 * 3600e3), kind: 'MONITOR', detail: '기준 유속 확정 · 이상 감시 시작' },
+      )
+      fillerOf.set(inf.id, d.filler ?? env.filler)
+      infs.push(inf)
+    })
+  })
+  // 모의 상황 시점 (5분 주기): 큰 백(200 mL 이상)에 차례로 나눠 맡긴다 — 한 수액에 상황이 겹치지 않고, 끝나 정상으로 돌아온 뒤 다음이 시작한다
+  const big = infs.filter((i) => i.volumeMl >= 200)
+  SCHEDULE = EVENT_TIMES.map(([at, kind], n) => ({ at, kind, inf: big[n % big.length].id }))
+  callPatient = patients[Math.min(1, patients.length - 1)].id
+  started = now()
+}
 const alerts: Alert[] = []
 // 데모 구글 이메일 → 간호사 id (새로고침해도 유지되도록 localStorage)
 const LINKS_KEY = 'infu-demo-links'
@@ -173,7 +218,7 @@ function overview(): Overview {
   const occ = bs.filter((b) => b.patient)
   const c = (k: Color) => occ.filter((b) => b.color === k).length
   return {
-    wardId: '3A', wardName: '내과 3A병동 (데모)', serverTime: iso(), mqttConnected: true, beds: bs,
+    wardId: '3A', wardName: `${ENVS[envKey].name} (데모)`, serverTime: iso(), mqttConnected: true, beds: bs,
     openAlerts: alerts.filter((a) => a.status === 'OPEN').map(alertView),
     counts: { total: occ.length, normal: c('GREEN'), warning: c('ORANGE'), emergency: c('RED'), offline: c('GRAY'), empty: bs.length - occ.length,
       occupancyPct: Math.round((100 * occ.length) / bs.length) },
@@ -206,24 +251,25 @@ function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = 
 type Emit = { bed(b: BedView): void; alert(a: AlertView, ev: string): void }
 const emit: Emit = { bed: () => undefined, alert: () => undefined }
 let started = 0
-function startSeg(inf: Inf, kind: Kind, abs?: number) {
+let running = false
+loadEnv(envKey)
+function startSeg(inf: Inf, kind: Kind, abs?: number, skip = 0) {
   const seg = SEG[kind]
-  inf.play = { seg, i: 0, w0: seg.w.find((x) => x != null) ?? 0, base: inf.remainingMl, abs }
+  inf.play = { seg, i: skip, w0: seg.w[skip] ?? seg.w.find((x) => x != null) ?? 0, base: inf.remainingMl, abs }
 }
 const resolveFor = (inf: Inf, types: string[]) =>
   alerts.filter((a) => a.infusionId === inf.id && a.status !== 'RESOLVED' && types.includes(a.type)).forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
 
 function tick() {
   const cyc = Math.floor((now() - started) / 1000) % CYCLE
-  const byBed = (label: string) => patients.find((p) => bedOf(p.bedId)?.label === label)
-  if (cyc === 20) { const p = byBed('301A-2'); if (p) raise('NURSE_CALL', p) }
+  if (auto && cyc === CALL_AT) { const p = patients.find((x) => x.id === callPatient); if (p) raise('NURSE_CALL', p) }
   // 아무도 확인하지 않은 호출은 40초 뒤 간호사가 다녀간 것으로 보고 닫는다 (데모가 다음 상황으로 넘어가게)
   alerts.filter((a) => a.type === 'NURSE_CALL' && a.status !== 'RESOLVED' && now() - Date.parse(a.createdAt) > 40e3)
     .forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
   // 모의 상황: 정해진 시점에 그 채널이 정상 구간을 재생 중이면 사건 구간으로 바꾼다
   for (const sc of SCHEDULE) {
-    if (cyc !== sc.at) continue
-    const p = byBed(sc.bed); const inf = p && infs.find((i) => i.patientId === p.id && i.channel === sc.ch && i.status === 'RUNNING')
+    if (!auto || cyc !== sc.at) continue
+    const inf = infs.find((i) => i.id === sc.inf && i.status === 'RUNNING')
     if (inf && inf.remainingMl > 60 && (!inf.play || inf.play.seg.kind === 'normal') && !inf.anomaly) startSeg(inf, sc.kind)
   }
   for (const inf of infs) {
@@ -244,7 +290,7 @@ function tick() {
     const idle = !inf.play || inf.play.i >= inf.play.seg.w.length
     if (inf.play?.seg !== end && inf.remainingMl <= startMl && inf.remainingMl > 0.5 && (idle || inf.play?.seg.kind === 'normal')) startSeg(inf, 'low_then_complete', empty)
     else if (idle) {
-      if (inf.remainingMl > 0.5) startSeg(inf, rx >= 100 ? 'normal_120' : 'normal_80')
+      if (inf.remainingMl > 0.5) startSeg(inf, fillerOf.get(inf.id) ?? (rx >= 100 ? 'normal_120' : 'normal_80'))
       else { inf.flow = 0; continue }
     }
     const pl = inf.play!, w = pl.seg.w[pl.i], lab = pl.seg.label[pl.i]; pl.i++
@@ -294,9 +340,51 @@ function tick() {
   for (const b of beds) emit.bed(bedView(b))
 }
 
+// ── 시연 제어 (DemoPanel) ──────────────────────────────────────────────
+export const DEMO_KINDS: { key: string; label: string; hint: string }[] = [
+  { key: 'fast_flow', label: '과속', hint: '조절기 풀림' }, { key: 'occlusion', label: '막힘', hint: '라인 꺾임' },
+  { key: 'slow_flow', label: '저속', hint: '처방보다 느림' }, { key: 'line_pull', label: '라인 당김', hint: '외력' },
+  { key: 'sway', label: '흔들림', hint: '이동 · 보행' }, { key: 'sensor_error', label: '센서 오류', hint: '값 누락' },
+  { key: 'low_volume', label: '잔량 부족', hint: '→ 투여 완료' }, { key: 'call', label: '환자 호출', hint: '앱 · QR 화면' },
+]
+export const demoControl = {
+  envs: Object.entries(ENVS).map(([key, e]) => ({ key, name: e.name, desc: e.desc })),
+  get() {
+    const cyc = Math.floor((now() - started) / 1000) % CYCLE
+    const nx = [...SCHEDULE].sort((a, b) => ((a.at - cyc + CYCLE) % CYCLE) - ((b.at - cyc + CYCLE) % CYCLE))[0]
+    const ni = nx && infs.find((i) => i.id === nx.inf), np = ni && patients.find((p) => p.id === ni.patientId)
+    return {
+      env: envKey, auto, cyc, cycle: CYCLE,
+      next: nx && { label: DEMO_KINDS.find((k) => k.key === nx.kind)?.label ?? nx.kind, bed: bedOf(np?.bedId)?.label ?? '', inSec: (nx.at - cyc + CYCLE) % CYCLE },
+      beds: patients.map((p) => ({ label: bedOf(p.bedId)?.label ?? '', name: mask(p.name) })),
+    }
+  },
+  setEnv(key: string) { if (ENVS[key]) { loadEnv(key); for (const b of beds) emit.bed(bedView(b)) } },
+  setAuto(v: boolean) { auto = v },
+  restart() { loadEnv(envKey); for (const b of beds) emit.bed(bedView(b)) },
+  /** 지금 바로 상황을 낸다. bed 를 주지 않으면 정상으로 돌고 있는 수액 중 잔량이 가장 많은 것에 낸다. 앞의 정상 구간은 3행만 남기고 건너뛴다. */
+  trigger(kind: string, bed?: string): string {
+    const pt = bed ? patients.find((p) => bedOf(p.bedId)?.label === bed) : undefined
+    if (kind === 'call') { const p = pt ?? patients.find((x) => x.id === callPatient)!; raise('NURSE_CALL', p); return `${bedOf(p.bedId)?.label} 환자 호출` }
+    const free = infs.filter((i) => i.status === 'RUNNING' && !i.anomaly && (!i.play || i.play.seg.kind === 'normal') && (!pt || i.patientId === pt.id) && i.remainingMl > 20)
+      .sort((a, b) => b.remainingMl - a.remainingMl)
+    const inf = kind === 'low_volume' ? free[free.length - 1] : free.find((i) => i.remainingMl > 60)
+    if (!inf) return '지금 상황을 낼 수 있는 수액이 없습니다 (진행 중인 상황이 끝난 뒤 다시)'
+    const where = `${bedOf(patients.find((p) => p.id === inf.patientId)?.bedId)?.label} CH${inf.channel}`
+    if (kind === 'low_volume') {
+      const end = SEG.low_then_complete, empty = end.w[end.w.length - 1] ?? 0
+      inf.remainingMl = ((end.w[0] ?? 0) - empty) / end.density; inf.hist = []; startSeg(inf, 'low_then_complete', empty)
+      return `${where} 잔량 부족 → 완료`
+    }
+    if (!(kind in SEG)) return '알 수 없는 상황'
+    startSeg(inf, kind as Kind, undefined, TRACES.meta.pre - 3)
+    return `${where} ${DEMO_KINDS.find((k) => k.key === kind)?.label}`
+  },
+}
+
 export function startDemo(e: Emit) {
   emit.bed = e.bed; emit.alert = e.alert
-  if (!started) { started = now(); setInterval(tick, 1000) }
+  if (!running) { running = true; started = now(); setInterval(tick, 1000) }
 }
 
 // ── REST 흉내 ──────────────────────────────────────────────────────────

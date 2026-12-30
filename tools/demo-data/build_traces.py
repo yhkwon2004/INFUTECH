@@ -32,7 +32,8 @@ def load(root):
             ph = r["rate_phases_min_mlh"].split(";")
             if len(ph) != 1 or ":" not in ph[0]: continue
             info[r["session_id"]] = dict(rate=float(ph[0].split(":")[1]), tare=float(r["actual_tare_g"]), density=float(r["actual_density_g_per_ml"]),
-                                         fluid=r["fluid_type"], bag=float(r["bag_volume_ml"]), drop=int(float(r["drop_factor_gtt_per_ml"])))
+                                         fluid=r["fluid_type"], bag=float(r["bag_volume_ml"]), drop=int(float(r["drop_factor_gtt_per_ml"])),
+                                         setting=r["care_setting"], group=r["patient_group"])
     S = {}
     for f in sorted(glob.glob(str(root / "human/basic_10s/*.csv"))):
         with open(f, encoding="utf-8-sig") as fh:
@@ -55,7 +56,7 @@ def runs(rows):
 
 def segment(sid, rows, a, b, info, kind):
     w = [r[1] for r in rows[a:b]]
-    return dict(kind=kind, session=sid, t0=rows[a][0], rxMlh=info["rate"], tareG=info["tare"], density=info["density"], fluid=info["fluid"],
+    return dict(kind=kind, session=sid, setting=info["setting"], group=info["group"], dropFactor=info["drop"], t0=rows[a][0], rxMlh=info["rate"], tareG=info["tare"], density=info["density"], fluid=info["fluid"],
                 bagMl=info["bag"], w=[None if x is None else round(x, 2) for x in w], label=[LABELS[r[2]] for r in rows[a:b]])
 
 
@@ -93,10 +94,15 @@ def main():
         if best is None or score < best[0]: best = (score, sid, a1 - PRE, a2 + 12)
     _, sid, a, b = best
     out["low_then_complete"] = segment(sid, S[sid], a, b, info[sid], "low_then_complete")
-    # 사건 사이를 채우는 정상 구간 (처방 120 · 80 mL/h 근처, 90행 = 15분)
-    for name, rx in (("normal_120", 120), ("normal_80", 80)):
+    # 사건 사이를 채우는 정상 구간 (90행 = 15분). 시연 환경마다 그 환경 · 환자군 세션에서, 처방 속도가 가까운 것을 고른다
+    #   이름: (장소, 환자군, 처방 mL/h)
+    fillers = {"normal_120": (None, None, 120), "normal_80": (None, None, 80),
+               "normal_ward_elderly": ("ward", "elderly", 60), "normal_ward_pediatric": ("ward", "pediatric", 40),
+               "normal_er_adult": ("er", "adult", 300), "normal_icu_adult": ("icu", "adult", 100)}
+    for name, (setting, group, rx) in fillers.items():
         best = None
         for sid in sorted(S):
+            if setting and (info[sid]["setting"] != setting or info[sid]["group"] != group): continue
             rows = S[sid]
             for a, b, c in runs(rows):
                 if c != 0 or b - a < 100: continue

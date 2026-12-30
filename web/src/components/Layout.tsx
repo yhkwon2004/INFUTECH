@@ -1,3 +1,4 @@
+import DemoPanel from './DemoPanel'
 import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { Bell, BarChart3, Settings, Droplet, LayoutGrid, LogOut, Menu, MonitorDown, Users, Volume2, VolumeX, X } from 'lucide-react'
@@ -76,7 +77,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
-              수액 무게 시뮬레이션 데이터(CSV)를 10배속으로 재생 · 5분마다 호출 → 과속 → 막힘 → 흔들림 → 라인 당김 → 저속 → 센서 오류
+              수액 무게 시뮬레이션 데이터(CSV)를 10배속으로 재생 · 오른쪽 아래 ‘시연 패널’에서 병동 환경을 바꾸고 상황을 바로 낼 수 있습니다
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">
@@ -94,6 +95,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main className="flex-1 overflow-y-auto">{children}</main>
+        {DEMO && <DemoPanel />}
       </div>
     </div>
   )
