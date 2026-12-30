@@ -1,6 +1,7 @@
 package com.infuretro.server.web;
 
 import com.infuretro.server.config.CurrentUser;
+import com.infuretro.server.config.WardScope;
 import com.infuretro.server.domain.Pole;
 import com.infuretro.server.mqtt.MqttGateway;
 import com.infuretro.server.repo.BedRepo;
@@ -31,6 +32,10 @@ public class PoleController {
     public record BindReq(Long bedId) {}
     public record CreateReq(String id) {}
 
+    private Pole ownPole(String id, Authentication a) {
+        return WardScope.pole(CurrentUser.of(a).wardId(), poles.findById(id).orElseThrow());
+    }
+
     private static void head(Authentication a) {
         if (!CurrentUser.of(a).isHead()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "수간호사(관리자)만 할 수 있습니다");
     }
@@ -52,7 +57,7 @@ public class PoleController {
     @PostMapping("/{id}/key")
     public Map<String, Object> issueKey(@PathVariable String id, Authentication a) {
         head(a);
-        Pole p = poles.findById(id).orElseThrow();
+        Pole p = ownPole(id, a);
         String key = keys.issue(p);
         return Map.of("poleId", p.id, "key", key, "issuedAt", p.keyIssuedAt);
     }
@@ -69,28 +74,32 @@ public class PoleController {
     @PostMapping("/{id}/bind")
     @Transactional
     public Views.PoleView bind(@PathVariable String id, @RequestBody BindReq r, Authentication a) {
-        Pole p = poles.findById(id).orElseThrow();
+        Pole p = ownPole(id, a);
+        var previous = p.bed;
         if (r.bedId() != null) {
+            var bed = WardScope.bed(p.wardId, beds.findById(r.bedId()).orElseThrow());
             poles.findByBedId(r.bedId()).filter(o -> !o.id.equals(id)).ifPresent(o -> {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 " + o.id + " 가 연결된 침상");
             });
-            p.bed = beds.findById(r.bedId()).orElseThrow();
+            p.bed = bed;
         } else p.bed = null;
-        p.wardId = CurrentUser.of(a).wardId();
         poles.save(p);
+        if (previous != null && (p.bed == null || !previous.id.equals(p.bed.id))) bc.bed(previous);
         bc.bedOfPole(id);
         return ward.poleView(p);
     }
 
     @PostMapping("/{id}/channels/{ch}/tare")
-    public Map<String, Object> tare(@PathVariable String id, @PathVariable int ch) {
+    public Map<String, Object> tare(@PathVariable String id, @PathVariable int ch, Authentication a) {
+        ownPole(id, a);
         if (ch < 1 || ch > 4) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "채널 1~4");
         infusions.tare(id, ch);
         return Map.of("sent", true);
     }
 
     @PostMapping("/{id}/buzzer")
-    public Map<String, Object> buzzer(@PathVariable String id, @RequestBody BuzzerReq r) {
+    public Map<String, Object> buzzer(@PathVariable String id, @RequestBody BuzzerReq r, Authentication a) {
+        ownPole(id, a);
         return Map.of("sent", mqtt.command(id, Map.of("type", "buzzer", "on", r.on())));
     }
 }

@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500" xml:lang="ko">
+  <title>INFUTECH · 수액 잔량 확인부터 간호사 호출까지</title>
+  <desc>네이비 배경에 잔량과 눈금을 표시하는 INFUTECH 수액백</desc>
+  <defs>
+    <style>
+      @font-face {
+        font-family: "Pretendard Variable";
+        src: url("../../app/assets/fonts/PretendardVariable.ttf") format("truetype");
+        font-weight: 100 900;
+      }
+      text { font-family: "Pretendard Variable", sans-serif; font-weight: 700; }
+    </style>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M0 40V0H40" fill="none" stroke="#EEF3FE" stroke-opacity=".24" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#0F1B33"/>
+      <stop offset=".58" stop-color="#0F1B33" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="500" fill="#0F1B33"/>
+  <rect x="368" width="656" height="500" fill="url(#grid)"/>
+  <rect x="368" width="656" height="500" fill="url(#fade)"/>
+  <g transform="translate(92 106) scale(.52)">
+    <path fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"
+    d="M40 22 V20 L68 6 V33 L98 18 V46 L68 61 V88 L40 102 V96 M13 60.5 L10 62 V90 L25 82.5"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="
+    M31 30 H49 Q58 30 58 39 V63 Q58 72 49 72 H31 Q22 72 22 63 V39 Q22 30 31 30Z
+    M38 37 H42 Q44 37 44 39 V44 H49 Q51 44 51 46 V50 Q51 52 49 52 H44 V57 Q44 59 42 59 H38 Q36 59 36 57 V52 H31 Q29 52 29 50 V46 Q29 44 31 44 H36 V39 Q36 37 38 37Z
+    M31.5 63 H48.5 Q51 63 51 65.5 Q51 68 48.5 68 H31.5 Q29 68 29 65.5 Q29 63 31.5 63Z
+    M40 76 C39 77.5 35 81 35 83 C35 85.8 37.2 88 40 88 C42.8 88 45 85.8 45 83 C45 81 41 77.5 40 76Z"/>
+  </g>
+  <g fill="white">
+    <text x="160" y="146" font-size="32" letter-spacing="1.5">INFUTECH</text>
+    <text x="92" y="266" font-size="56" letter-spacing="-2">수액 잔량 확인부터</text>
+    <text x="92" y="340" font-size="56" letter-spacing="-2">간호사 호출까지</text>
+  </g>
+  <!-- web/pair/InfusionBag.tsx · Pouch -->
+  <svg x="652" y="64" width="224" height="375" viewBox="0 0 120 201" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <defs>
+    <clipPath id="pouchbody">
+    <path d="M14 36 Q15 29 24 28 Q60 24 96 28 Q105 29 106 36 C109 60 109 120 107 142 Q106 150 98 152 Q60 160 22 152 Q14 150 13 142 C11 120 11 60 14 36Z">
+    </path>
+    </clipPath>
+    <linearGradient id="pouchwall">
+    <stop stop-color="#EEF3FE" stop-opacity=".3">
+    </stop>
+    <stop offset=".12" stop-color="#fff" stop-opacity=".3">
+    </stop>
+    <stop offset=".38" stop-color="#EEF3FE" stop-opacity=".06">
+    </stop>
+    <stop offset=".82" stop-color="#EEF3FE" stop-opacity=".14">
+    </stop>
+    <stop offset="1" stop-color="#EEF3FE" stop-opacity=".36">
+    </stop>
+    </linearGradient>
+    <linearGradient id="pouchwater" x2="0" y2="1">
+    <stop stop-color="#2563EB" stop-opacity="0.58">
+    </stop>
+    <stop offset="1" stop-color="#2563EB">
+    </stop>
+    </linearGradient>
+    <linearGradient id="pouchtube">
+    <stop stop-color="#EEF3FE" stop-opacity=".6">
+    </stop>
+    <stop offset=".35" stop-color="#fff" stop-opacity=".95">
+    </stop>
+    <stop offset=".72" stop-color="#EEF3FE" stop-opacity=".5">
+    </stop>
+    <stop offset="1" stop-color="#EEF3FE" stop-opacity=".85">
+    </stop>
+    </linearGradient>
+    </defs>
+    <g stroke="#EEF3FE" stroke-width="1.25" stroke-opacity=".82">
+    <path d="M43 4 Q45 2 48 2 H72 Q75 2 77 4 L83 13 Q85 16 90 17 L105 20 Q112 21 113 29 L114 147 Q114 155 107 157 L82 163 H38 L13 157 Q6 155 6 147 L7 29 Q8 21 15 20 L30 17 Q35 16 37 13 ZM52 8 H68 A3 3 0 0 1 68 14 H52 A3 3 0 0 1 52 8" fill-rule="evenodd" fill="#EEF3FE" fill-opacity=".09">
+    </path>
+    <path d="M14 36 Q15 29 24 28 Q60 24 96 28 Q105 29 106 36 C109 60 109 120 107 142 Q106 150 98 152 Q60 160 22 152 Q14 150 13 142 C11 120 11 60 14 36Z" fill="url(#pouchwall)" stroke-opacity=".48">
+    </path>
+    <path d="M10 37V143M110 37V143M19 24Q60 18 101 24" stroke-opacity=".36">
+    </path>
+    <path d="M22 28 13 23M98 28l9-5M19 151l-7 4M101 151l7 4" stroke-opacity=".5">
+    </path>
+    </g>
+    <g clip-path="url(#pouchbody)">
+    <path d="M10 67.28q5 1 13 1h74q8 0 13-1V156H10Z" fill="url(#pouchwater)">
+    </path>
+    <path d="M12 67.28q5 1 11 1h74q6 0 11-1" stroke="#2563EB" stroke-width="1.8">
+    </path>
+    <path d="M14 36 Q15 29 24 28 Q60 24 96 28 Q105 29 106 36 C109 60 109 120 107 142 Q106 150 98 152 Q60 160 22 152 Q14 150 13 142 C11 120 11 60 14 36Z" fill="url(#pouchwall)" opacity=".56">
+    </path>
+    <path d="M21 39 Q17 91 21 134M25 34q18-3 31-3" stroke="#fff" stroke-width="3.5" stroke-opacity=".45">
+    </path>
+    <path d="M102 49Q104 126 101 141Q100 148 95 148L82 151" stroke="#fff" stroke-width="2" stroke-opacity=".44">
+    </path>
+    <path d="M94 35h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    <path d="M94 46h-8" stroke="#EEF3FE" opacity="0.76" stroke-width="1.5">
+    </path>
+    <path d="M94 57h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    <path d="M94 68h-8" stroke="#EEF3FE" opacity="0.76" stroke-width="1.5">
+    </path>
+    <path d="M94 79h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    <path d="M94 90h-8" stroke="#EEF3FE" opacity="0.76" stroke-width="1.5">
+    </path>
+    <path d="M94 101h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    <path d="M94 112h-8" stroke="#EEF3FE" opacity="0.76" stroke-width="1.5">
+    </path>
+    <path d="M94 123h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    <path d="M94 134h-8" stroke="#EEF3FE" opacity="0.76" stroke-width="1.5">
+    </path>
+    <path d="M94 145h-16" stroke="#EEF3FE" opacity="0.96" stroke-width="1.5">
+    </path>
+    </g>
+    <g stroke="#EEF3FE" stroke-opacity=".78" stroke-width="1.3">
+    <path d="M34 156v18h13v-17m23 0v25h15v-26" fill="url(#pouchtube)">
+    </path>
+    <path d="M33 162h15m21 0h17m-17 15h17">
+    </path>
+    <rect x="31" y="173" width="19" height="9" rx="2" fill="url(#pouchtube)">
+    </rect>
+    <path d="M34 178h13">
+    </path>
+    <rect x="67" y="181" width="21" height="7" rx="1.5" fill="url(#pouchtube)">
+    </rect>
+    <rect x="69" y="188" width="17" height="10" rx="1.5" fill="#6B7280">
+    </rect>
+    <path d="M73 191v4m4-4v4m4-4v4" stroke="#fff" stroke-opacity=".7">
+    </path>
+    </g>
+    </svg>
+</svg>

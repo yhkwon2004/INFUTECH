@@ -459,7 +459,8 @@ static void buzzerWrite(bool on) {
 // 채널 경보: 1초마다 짧게 두 번 · 폴대 전도: 빠르게 계속 · 위치 확인/수동: 150 ms 간격
 static void updateBuzzer(uint32_t ms) {
   bool alarm = false;
-  for (int i = 0; i < N_CH; i++) if (hasLast[i] && !sensorFault[i] && last[i].fsm == FSM_ALARM) alarm = true;
+  // 측정이 끊겨도 확인 전인 경보는 유지한다 (센서 이상 채널은 SENSOR_FAULT 로 따로 알린다).
+  for (int i = 0; i < N_CH; i++) if (!sensorFault[i] && ch[i].fsm == FSM_ALARM) alarm = true;
   bool ident = identifyUntil && (int32_t)(identifyUntil - ms) > 0;
   if (!ident) identifyUntil = 0;
   bool on = (buzzerManual || ident) ? ((ms / 150) % 2)
@@ -513,6 +514,8 @@ static void tick1s() {
   bool valid[N_CH], allValid = true;
   for (int i = 0; i < N_CH; i++) {
     valid[i] = false;
+    // 지난 측정값을 재전송하면 서버가 updatedAt과 종료 예상을 계속 연장한다 — 이번 초에 새 값이 있을 때만 보낸다.
+    hasLast[i] = false;
     double raw = 0, spread = 0; bool sat = false;
     bool ok = (i < 2 ? adc1 : adc2).take(i % 2, raw, spread, sat);   // 쓰지 않는 채널도 블록은 비운다
     if (!(chMask & (1u << i))) continue;
@@ -526,8 +529,10 @@ static void tick1s() {
       infu_channel_init(&ch[i], ch[i].W, ch[i].tare_g, ch[i].bag_ml, ch[i].rx_mlh, (int)lround(INFU_DENSITY / ch[i].drop_g));
     }
     if (!ok || sat || sensorFault[i]) { allValid = false; continue; }
+    double g = (raw - offs[i]) * scale[i];
+    if (!isfinite(g)) { allValid = false; continue; }   // 보정값이 깨진 샘플은 버린다
     valid[i] = true; rawNow[i] = raw;
-    zg[i] = (raw - offs[i]) * scale[i];
+    zg[i] = g;
     sp[i] = fabs(spread * scale[i]);
   }
   if (allValid) {                                   // 폴대 단위: 네 갈고리를 함께 본다 (한 채널이라도 값이 없으면 이번 초는 건너뜀)
@@ -539,8 +544,8 @@ static void tick1s() {
   for (int i = 0; i < N_CH; i++) {
     if (!valid[i]) continue;                        // 값이 없으면 건너뜀 (칼만이 다음 값을 기다림)
     infu_channel_step(&ch[i], zg[i], &last[i]);
-    hasLast[i] = true;
     uint32_t ev = last[i].events;
+    hasLast[i] = (ev & EV_HELD) == 0;               // 버린 샘플(손 닿음)은 새 상태로 보내지 않는다
     for (int b = 0; b < INFU_EV_COUNT; b++)
       if ((ev & (1u << b)) && (1u << b) != EV_HELD && (1u << b) != EV_CALIB_RETRY) sendEvent(i, EV_NAMES[b], &last[i]);
   }

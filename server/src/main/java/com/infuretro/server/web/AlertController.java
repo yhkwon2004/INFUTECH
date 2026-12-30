@@ -34,19 +34,20 @@ public class AlertController {
 
     @PostMapping("/{id}/ack")
     public Views.AlertView ack(@PathVariable long id, Authentication a) {
-        return ward.alertView(svc.ack(id, CurrentUser.of(a).id()));
+        CurrentUser u = CurrentUser.of(a);
+        return ward.alertView(svc.ack(id, u.id(), u.wardId()));
     }
 
     @PostMapping("/{id}/assign")
     public Views.AlertView assign(@PathVariable long id, @RequestBody(required = false) AssignReq r, Authentication a) {
         long nurse = r == null || r.nurseId() == null ? CurrentUser.of(a).id() : r.nurseId();
-        return ward.alertView(svc.assign(id, nurse));
+        return ward.alertView(svc.assign(id, nurse, CurrentUser.of(a).wardId()));
     }
 
     @PostMapping("/{id}/snooze")
-    public Views.AlertView snooze(@PathVariable long id, @RequestBody SnoozeReq r) {
+    public Views.AlertView snooze(@PathVariable long id, @RequestBody SnoozeReq r, Authentication a) {
         if (r.minutes() < 1 || r.minutes() > 30) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "1~30분");
-        return ward.alertView(svc.snooze(id, r.minutes()));
+        return ward.alertView(svc.snooze(id, r.minutes(), CurrentUser.of(a).wardId()));
     }
 
     /** 처치 중 일괄 무음 (응급 알림은 무음 대상에서 제외 — AlertService.muteAll) */

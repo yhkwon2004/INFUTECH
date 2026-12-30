@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing, Clock, Droplet, Gauge, IdCard, Pill, Radio, Smartphone, Wifi, WifiOff } from 'lucide-react'
-import { DEMO } from '../api'
-import { DemoError, demoApi, startDemo } from '../demo/server'
+import { DEMO, loadDemo } from '../api'
 import { ago } from '../fmt'
 import type { Color, InfusionView, PatientView } from '../types'
 
@@ -21,8 +20,9 @@ function takeToken(): string | null {
 
 async function call<T>(token: string, method: string, path: string): Promise<T> {
   if (DEMO) {
-    try { return demoApi(method, path, undefined, token) as T }
-    catch (e) { throw e instanceof DemoError ? Object.assign(new Error(e.message), { status: e.status }) : e }
+    const demo = await loadDemo()
+    try { return demo.demoApi(method, path, undefined, token) as T }
+    catch (e) { throw e instanceof demo.DemoError ? Object.assign(new Error(e.message), { status: e.status }) : e }
   }
   const res = await fetch(`/api/v1${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined })
   if (!res.ok) throw Object.assign(new Error(res.statusText), { status: res.status })
@@ -102,7 +102,7 @@ export default function PatientLive() {
   }, [])
 
   useEffect(() => {
-    if (DEMO) startDemo({ bed: () => undefined, alert: () => undefined })
+    if (DEMO) void loadDemo().then((demo) => demo.startDemo({ bed: () => undefined, alert: () => undefined }))
     load()
     const id = setInterval(load, 5000)
     return () => clearInterval(id)

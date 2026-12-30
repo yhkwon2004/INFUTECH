@@ -154,18 +154,19 @@ function loadEnv(key: string) {
   rowNo = 0; frac = 0
 }
 const alerts: Alert[] = []
-// 데모 구글 이메일 → 간호사 id (새로고침해도 유지되도록 localStorage)
-const LINKS_KEY = 'infu-demo-links'
-const links = new Map<string, number>(JSON.parse(localStorage.getItem(LINKS_KEY) ?? '[]'))
-const saveLinks = () => localStorage.setItem(LINKS_KEY, JSON.stringify([...links]))
+// 가상 계정의 연결 정보는 데모 실행 중에만 사용한다.
+const links = new Map<string, number>()
 let muteUntil = 0
 
 // ── 뷰 변환 (서버 WardService 와 같은 규칙) ─────────────────────────────
 const pct = (i: Inf) => (100 * i.remainingMl) / i.volumeMl
 function infColor(i: Inf): Color {
-  if (i.fsm === 'ALARM' || i.remainingMl <= 10) return 'RED'
+  if (i.fsm === 'ALARM' || alerts.some((a) => a.infusionId === i.id && a.severity === 'EMERGENCY' && a.status === 'OPEN')) return 'RED'
+  if (i.status !== 'RUNNING') return 'GRAY'
+  if (i.remainingMl <= 10) return 'RED'
   const p = pct(i)
-  return p >= 30 ? 'GREEN' : p >= 10 ? 'ORANGE' : 'RED'
+  if (p < 30) return p < 10 ? 'RED' : 'ORANGE'
+  return i.fsm === 'MONITOR' && i.label === 'NORMAL' && i.flow > 0 ? 'GREEN' : 'GRAY'
 }
 const active = (i: Inf) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status)
 const mask = (n: string) => (n.length <= 2 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n[n.length - 1])
@@ -178,13 +179,16 @@ function patientView(p: Patient): PatientView {
     nurseName: n?.name, bedLabel: bedOf(p.bedId)?.label, admittedAt: iso(p.admittedAt) }
 }
 function infView(i: Inf): InfusionView {
-  const running = i.status === 'RUNNING' && i.flow > 1
+  const running = i.status === 'RUNNING'
+  const flowing = running && i.flow > 1
   // 행 사이(다음 측정까지)는 추정한 속도로 줄어드는 양을 이어 그린다 → 잔량이 0.1 mL 단위로 끊김 없이 내려간다
-  const rem = Math.max(0, i.remainingMl - (running && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
+  const rem = Math.max(0, i.remainingMl - (flowing && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
+  // 실제 서버와 같이, 투여 중이 아닌 수액은 잔량을 측정값 없음(null mL, -1 %)으로 보낸다
   return { id: i.id, channel: i.channel, drugName: i.drugName, volumeMl: i.volumeMl, rxRateMlh: i.rxRateMlh, dripSet: i.dripSet, status: i.status,
-    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: Math.round(rem * 10) / 10, remainingPct: Math.round((1000 * rem) / i.volumeMl) / 10,
-    flowMlh: i.status === 'RUNNING' ? Math.round(i.flow * 10) / 10 : undefined,
-    etaAt: running ? iso(now() + ((rem / i.flow) * 3600e3) / speed) : undefined,
+    startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: running ? Math.round(rem * 10) / 10 : undefined,
+    remainingPct: running ? Math.round((1000 * rem) / i.volumeMl) / 10 : -1,
+    flowMlh: running ? Math.round(i.flow * 10) / 10 : undefined,
+    etaAt: flowing ? iso(now() + ((rem / i.flow) * 3600e3) / speed) : undefined,
     phase: 'MONITOR', fsm: i.fsm, label: i.label, probs: i.probs, color: infColor(i), updatedAt: iso() }
 }
 function alertView(a: Alert): AlertView { return { ...a } }
@@ -193,9 +197,10 @@ function bedView(b: Bed): BedView {
   const pole = poles.find((x) => x.bedId === b.id)
   const list = p ? infs.filter((i) => i.patientId === p.id && i.status !== 'COMPLETED' && i.status !== 'STOPPED') : []
   const open = p ? alerts.filter((a) => a.patientId === p.id && a.status === 'OPEN') : []
-  let color: Color = !p ? 'EMPTY' : 'GREEN'
+  let color: Color = !p ? 'EMPTY' : list.length ? 'GREEN' : 'GRAY'
   const rank: Record<Color, number> = { EMPTY: -1, GREEN: 0, GRAY: 1, ORANGE: 2, RED: 3 }
-  for (const i of list.filter(active)) if (rank[infColor(i)] > rank[color]) color = infColor(i)
+  const infusions = list.map(infView)
+  for (const i of infusions) if (rank[i.color] > rank[color]) color = i.color
   if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
   else if (p && open.some((a) => a.severity === 'WARNING') && rank[color] < 2) color = 'ORANGE'
   let statusText = '정상'
@@ -206,16 +211,17 @@ function bedView(b: Bed): BedView {
   else if (list.some((i) => i.anomaly === 'OCCLUSION' && i.fsm === 'ALARM')) statusText = '폐색 의심'
   else if (list.some((i) => i.anomaly === 'SENSOR_FAULT')) statusText = '센서 이상'
   else if (list.some((i) => i.anomaly === 'RATE_DEVIATION')) statusText = '속도 느림'
-  else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
-  else if (list.some((i) => i.remainingMl <= 10)) statusText = '소진 — 교체 필요'
+  else if (list.some((i) => i.status === 'RUNNING' && i.remainingMl <= 10) || open.some((a) => a.type === 'EMPTY')) statusText = '소진 — 교체 필요'
   else if (color === 'RED') statusText = '곧 교체 (잔량 부족)'
+  else if (open.some((a) => a.type === 'NURSE_CALL')) statusText = '환자 호출'
   else if (color === 'ORANGE') statusText = '교체 준비'
   else if (list.some((i) => i.sway)) statusText = '흔들림 감지 · 보정 중'
   else if (list.length === 0) statusText = '투여 없음'
+  else if (color === 'GRAY') statusText = '확인 중'
   return {
     bedId: b.id, label: b.label, room: b.room, position: b.position, patient: p ? patientView(p) : undefined,
     pole: pole ? { id: pole.id, online: true, lastSeenAt: iso(), batteryPct: Math.round(pole.battery), charging: pole.usb && pole.battery < 99, usbPower: pole.usb, rssi: pole.rssi, fw: 'demo-1.0' } : undefined,
-    infusions: list.map(infView), color, statusText, openAlerts: open.map(alertView),
+    infusions, color, statusText, openAlerts: open.map(alertView),
   }
 }
 function overview(): Overview {
@@ -419,7 +425,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     const n = nurses.find((x) => x.employeeNo === String(body?.employeeNo ?? '').trim())
     if (!n || body?.password !== 'infu1234') throw new DemoError(401, '사번 또는 비밀번호가 맞지 않습니다')
     const g = body?.googleCredential as string | undefined
-    if (g) { if (links.has(g) && links.get(g) !== n.id) throw new DemoError(409, '이 구글 계정은 다른 사용자에게 연결되어 있습니다'); for (const [k, v] of links) if (v === n.id) links.delete(k); links.set(g, n.id); saveLinks() }
+    if (g) { if (links.has(g) && links.get(g) !== n.id) throw new DemoError(409, '이 구글 계정은 다른 사용자에게 연결되어 있습니다'); for (const [k, v] of links) if (v === n.id) links.delete(k); links.set(g, n.id) }
     return session(n)
   }
   if (p === '/auth/google' && method === 'POST') {
@@ -460,8 +466,8 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     return { token: `demo.p.${pt!.id}`, path: '/p', expiresAt: iso(now() + 72 * 3600e3), hours: 72 }
   }
   if (p === '/auth/links') return [...links].filter(([, v]) => v === uid).map(([email]) => ({ provider: 'GOOGLE', email, linkedAt: iso() }))
-  if (p === '/auth/links/google' && method === 'POST') { const g = String(body?.credential); for (const [k, v] of links) if (v === uid) links.delete(k); links.set(g, uid); saveLinks(); return { provider: 'GOOGLE', email: g } }
-  if (p === '/auth/links/google' && method === 'DELETE') { for (const [k, v] of links) if (v === uid) links.delete(k); saveLinks(); return undefined }
+  if (p === '/auth/links/google' && method === 'POST') { const g = String(body?.credential); for (const [k, v] of links) if (v === uid) links.delete(k); links.set(g, uid); return { provider: 'GOOGLE', email: g } }
+  if (p === '/auth/links/google' && method === 'DELETE') { for (const [k, v] of links) if (v === uid) links.delete(k); return undefined }
 
   if (p === '/ward/overview') return overview()
   if (p === '/ward/stats') {
@@ -478,11 +484,10 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
     const ps = patients.filter((x) => x.nurseId === n.id && x.bedId)
     let urgent = 0, within30 = 0, normal = 0; const upcoming: string[] = []
     for (const pt of ps) {
-      const li = infs.filter((i) => i.patientId === pt.id && i.status === 'RUNNING')
-      const u = li.some((i) => infColor(i) === 'RED')
-      const s = li.filter((i) => i.flow > 1 && i.remainingMl / (i.flow * SPEED) < 0.5)
-      s.forEach((i) => upcoming.push(`${bedOf(pt.bedId)?.label} ${mask(pt.name)} · ${i.drugName}`))
-      if (u) urgent++; else if (s.length) within30++; else normal++
+      const bed = bedView(bedOf(pt.bedId)!)
+      const due = bed.infusions.filter((i) => i.etaAt && Date.parse(i.etaAt) < now() + 30 * 60000)
+      due.forEach((i) => upcoming.push(`${bed.label} ${mask(pt.name)} · ${i.drugName}`))
+      if (bed.color === 'RED') urgent++; else if (due.length) within30++; else if (bed.color === 'GREEN') normal++
     }
     return { nurseId: n.id, name: n.name, role: n.role, patients: ps.length, urgent, within30, normal,
       openAlerts: alerts.filter((a) => a.status === 'OPEN' && a.assignedNurseId === n.id).length, upcoming }

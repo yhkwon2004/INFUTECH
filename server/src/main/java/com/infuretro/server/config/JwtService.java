@@ -11,6 +11,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.stereotype.Component;
 
 /** HS256 JWT 발급 · 검증. subject = "nurse:{id}" 또는 "patient:{id}", role = HEAD/NURSE/PATIENT. */
@@ -21,14 +22,16 @@ public class JwtService {
     private final Duration ttl;
 
     /** 서명 키: JWT_SECRET(32바이트 이상)이 있으면 그것, 없으면 DB(app_secret)에 한 번 만들어 둔 값을 모든 인스턴스가 공유한다. */
-    public JwtService(AppProperties props, JdbcTemplate db) {
+    public JwtService(AppProperties props, JdbcTemplate db, SessionAccount account) {
         String configured = props.jwt().secret();
         byte[] key = configured == null || configured.isBlank() ? sharedSecret(db).getBytes(StandardCharsets.UTF_8)
                 : configured.getBytes(StandardCharsets.UTF_8);
         if (key.length < 32) throw new IllegalStateException("infu.jwt.secret 은 32바이트 이상이어야 합니다");
         SecretKey sk = new SecretKeySpec(key, "HmacSHA256");
         this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(sk));
-        this.decoder = NimbusJwtDecoder.withSecretKey(sk).macAlgorithm(MacAlgorithm.HS256).build();
+        var verifier = NimbusJwtDecoder.withSecretKey(sk).macAlgorithm(MacAlgorithm.HS256).build();
+        verifier.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefault(), account));
+        this.decoder = verifier;
         this.ttl = Duration.ofHours(props.jwt().ttlHours());
     }
 

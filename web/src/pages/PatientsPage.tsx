@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { QrCode, Search, UserPlus } from 'lucide-react'
 import { NO_BEDS, useWard } from '../store'
 import { refresh } from '../live'
-import { age, COLOR, eta } from '../fmt'
+import { age, COLOR, eta, hasReading } from '../fmt'
 import { Btn, Card, input, Modal, PageHeader } from '../components/ui'
 import AppQr from '../components/AppQr'
 import PatientQr from '../components/PatientQr'
@@ -25,7 +25,7 @@ export default function PatientsPage() {
       <Card>
         <div className="border-b border-line p-4">
           <div className="relative max-w-sm"><Search size={18} className="absolute left-3 top-3 text-sub" />
-            <input className={`${input} pl-10`} placeholder="이름 · 침상 · 담당 간호사" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className={`${input} pl-10`} placeholder="표시 이름 · 침상 · 담당 간호사" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -37,8 +37,7 @@ export default function PatientsPage() {
               {rows.map((b) => {
                 const p = b.patient!
                 const act = b.infusions.filter((i) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status))
-                const min = act.reduce<number | undefined>((m, i) => (m == null || i.remainingPct < m ? i.remainingPct : m), undefined)
-                const soon = act.filter((i) => i.etaAt).sort((a, z) => a.etaAt!.localeCompare(z.etaAt!))[0]
+                const lowest = act.filter(hasReading).sort((a, z) => a.remainingPct - z.remainingPct)[0]
                 const c = COLOR[b.color]
                 return (
                   <tr key={b.bedId} onClick={() => setOpen(b.bedId)} className="cursor-pointer border-t border-line hover:bg-canvas">
@@ -47,8 +46,8 @@ export default function PatientsPage() {
                     <td className="px-4 py-3">{age(p.birthDate) ?? '—'} / {p.sex === 'F' ? '여' : '남'}</td>
                     <td className="px-4 py-3">{p.nurseName ?? '—'}</td>
                     <td className="max-w-[320px] truncate px-4 py-3 text-sub" title={act.map((i) => i.drugName).join(', ')}>{act.map((i) => i.drugName).join(', ') || '—'}</td>
-                    <td className="px-4 py-3">{min != null ? <span className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-line/70"><span className={`block h-full rounded-full ${min >= 30 ? "bg-ok" : min >= 10 ? "bg-warn" : "bg-danger"}`} style={{ width: `${min}%` }} /></span><span className="tabular text-ink">{Math.round(min)}%</span></span> : "—"}</td>
-                    <td className="px-4 py-3">{soon ? eta(soon.etaAt) : '—'}</td>
+                    <td className="px-4 py-3">{lowest ? <span className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-line/70"><span className={`block h-full rounded-full ${COLOR[lowest.color].bar}`} style={{ width: `${lowest.remainingPct}%` }} /></span><span className="tabular text-ink">{Math.round(lowest.remainingPct)}%</span></span> : '—'}</td>
+                    <td className="px-4 py-3">{eta(...act)}</td>
                     <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-bold ${c.bg} ${c.text}`}>{b.statusText}</span></td>
                     <td className="px-4 py-2"><button onClick={(e) => { e.stopPropagation(); setPq(p) }} className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line px-3 text-xs font-semibold text-ink hover:bg-white" aria-label={`${p.name} 님 바로 보기 QR`}><QrCode size={14} />바로 보기 QR</button></td>
                   </tr>

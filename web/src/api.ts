@@ -1,20 +1,29 @@
 import { useAuth } from './store'
-import { DemoError, demoApi } from './demo/server'
 
 /** VITE_DEMO=1 빌드: 서버 없이 브라우저 안 데모 병동으로 동작 (Vercel 미리보기) */
 export const DEMO = import.meta.env.VITE_DEMO === '1'
+
+let demoModule: Promise<typeof import('./demo/server')> | undefined
+/** 데모 병동 코드. 데모 빌드에서만 부르므로 실서비스 묶음에는 들어가지 않는다. */
+export const loadDemo = () => (demoModule ??= import('./demo/server'))
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public body?: Record<string, unknown>) { super(message) }
 }
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const token = useAuth.getState().token
+  const session = useAuth.getState()
+  const { token } = session
+  // 토큰 문자열이 재사용돼도 로그인 당시와 다른 세션에는 성공·401 모두 적용하지 않는다.
+  function checkSession() {
+    if (useAuth.getState() !== session) throw new DOMException('이전 로그인 요청', 'AbortError')
+  }
   if (DEMO) {
-    await new Promise((r) => setTimeout(r, 120))
-    try { return demoApi(init.method ?? 'GET', path, init.json as Record<string, unknown> | undefined, token) as T }
+    const [demo] = await Promise.all([loadDemo(), new Promise((r) => setTimeout(r, 120))])
+    checkSession()
+    try { return demo.demoApi(init.method ?? 'GET', path, init.json as Record<string, unknown> | undefined, token) as T }
     catch (e) {
-      if (e instanceof DemoError) {
+      if (e instanceof demo.DemoError) {
         if (e.status === 401 && token) useAuth.getState().logout()
         throw new ApiError(e.status, e.message, e.body)
       }
@@ -26,6 +35,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   let body = init.body
   if (init.json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(init.json) }
   const res = await fetch(`/api/v1${path}`, { ...init, headers, body })
+  checkSession()
   if (res.status === 401 && token) { useAuth.getState().logout(); throw new ApiError(401, '로그인이 만료되었습니다') }
   if (!res.ok) {
     let msg = res.statusText
@@ -34,6 +44,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
     throw new ApiError(res.status, msg, body)
   }
   const text = await res.text()
+  checkSession()
   return (text ? JSON.parse(text) : undefined) as T
 }
 

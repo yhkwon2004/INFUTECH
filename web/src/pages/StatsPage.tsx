@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AlertChart, ChartRegion } from '../components/ChartRegion'
 import { BarChart3, Brain, Printer } from 'lucide-react'
 import { api } from '../api'
 import { useWard } from '../store'
@@ -39,9 +39,7 @@ export default function StatsPage() {
           <CardTitle>알림 유형별 (오늘)</CardTitle>
           <div className="h-72 p-4">
             {data.length === 0 ? <Empty icon={<BarChart3 size={32} />} text="오늘은 아직 알림이 없습니다" /> : (
-              <ResponsiveContainer>
-                <BarChart data={data} margin={{ top: 20 }}><CartesianGrid vertical={false} stroke="#e5e7eb" /><XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><YAxis allowDecimals={false} width={28} tick={{ fontSize: 11, fill: '#6b7280' }} axisLine={false} tickLine={false} /><Tooltip cursor={{ fill: '#f7f8fa' }} /><Bar dataKey="v" name="건수" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={40} /></BarChart>
-              </ResponsiveContainer>
+              <ChartRegion><AlertChart data={data} /></ChartRegion>
             )}
           </div>
         </Card>

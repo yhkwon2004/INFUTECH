@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import '../../data/google_auth.dart';
 import 'web_button_stub.dart' if (dart.library.js_interop) 'web_button_web.dart';
 
@@ -40,11 +41,14 @@ class GoogleBrandButton extends StatelessWidget {
           padding: EdgeInsets.only(left: ios ? 16 : 12, right: ios ? 16 : 12),
           minimumSize: const Size(0, 40),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Image.asset('assets/google_g.png', width: 20, height: 20),
-          SizedBox(width: ios ? 12 : 10),
-          Flexible(
-            child: Text(label,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset('assets/google_g.png', width: 20, height: 20),
+            SizedBox(width: ios ? 12 : 10),
+            Flexible(
+              child: Text(
+                label,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: 'Google Sans',
@@ -54,9 +58,11 @@ class GoogleBrandButton extends StatelessWidget {
                   height: 20 / 14,
                   letterSpacing: 0.25,
                   color: Color(0xFF1F1F1F),
-                )),
-          ),
-        ]),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

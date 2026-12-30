@@ -32,6 +32,6 @@ export interface Overview {
 }
 export interface SamplePoint { ts: string; weightG?: number; flowMlh?: number; remainingMl?: number; label?: string; pFreeFlow?: number; pOcclusion?: number }
 export interface RecordView { id: number; ts: string; kind: string; detail?: string; nurseName?: string }
-export interface NurseView { id: number; employeeNo: string; name: string; role: 'HEAD' | 'NURSE'; onDuty: boolean }
+export interface NurseView { id: number; employeeNo?: string; name: string; role: 'HEAD' | 'NURSE'; onDuty: boolean }
 export interface Workload { nurseId: number; name: string; role: string; patients: number; urgent: number; within30: number; normal: number; openAlerts: number; upcoming: string[] }
 export interface User { id: number; name: string; role: 'HEAD' | 'NURSE'; wardId: string; employeeNo: string }

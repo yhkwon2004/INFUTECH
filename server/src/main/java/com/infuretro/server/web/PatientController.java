@@ -1,6 +1,7 @@
 package com.infuretro.server.web;
 
 import com.infuretro.server.config.CurrentUser;
+import com.infuretro.server.config.WardScope;
 import com.infuretro.server.domain.Patient;
 import com.infuretro.server.repo.*;
 import com.infuretro.server.service.Broadcaster;
@@ -41,22 +42,25 @@ public class PatientController {
     }
 
     @GetMapping("/{id}")
-    public Object detail(@PathVariable long id) {
-        Patient p = patients.findById(id).orElseThrow();
+    public Object detail(@PathVariable long id, Authentication auth) {
+        Patient p = WardScope.patient(CurrentUser.of(auth).wardId(), patients.findById(id).orElseThrow());
+        var history = alerts.findByPatientIdOrderByCreatedAtDesc(id).stream()
+                .filter(a -> p.bed.room.wardId.equals(a.wardId)).toList();
         return java.util.Map.of(
                 "patient", ward.patientView(p),
-                "infusions", infusions.findByPatientIdOrderByPrescribedAtDesc(id).stream()
-                        .map(i -> ward.infusionView(i, true, List.of())).toList(),
-                "alerts", alerts.findByPatientIdOrderByCreatedAtDesc(id).stream().limit(50).map(ward::alertView).toList());
+                "infusions", ward.infusionHistory(p, history),
+                "alerts", history.stream().limit(50).map(ward::alertView).toList());
     }
 
     @PostMapping
     @Transactional
-    public Views.PatientView admit(@Valid @RequestBody AdmitReq r) {
+    public Views.PatientView admit(@Valid @RequestBody AdmitReq r, Authentication auth) {
+        // 소속 병동은 배정한 침상에서 정한다. 침상 없는 입원은 어느 병동에서도 관리할 수 없다.
+        if (r.bedId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "침상을 선택해 주세요");
         Patient p = new Patient();
-        p.name = r.name().trim(); p.birthDate = r.birthDate(); p.sex = r.sex(); p.phone = r.phone(); p.note = r.note();
+        p.name = r.name().trim(); p.birthDate = r.birthDate(); p.sex = r.sex(); p.phone = checkedPhone(r.phone(), p.id); p.note = r.note();
         if (r.pin() != null) p.pinHash = pin(r.pin());
-        apply(p, r.bedId(), r.nurseId());
+        apply(p, r.bedId(), r.nurseId(), CurrentUser.of(auth).wardId());
         patients.save(p);
         bc.bedOfPatient(p.id);
         return ward.patientView(p);
@@ -64,12 +68,14 @@ public class PatientController {
 
     @PatchMapping("/{id}")
     @Transactional
-    public Views.PatientView update(@PathVariable long id, @RequestBody UpdateReq r) {
-        Patient p = patients.findById(id).orElseThrow();
+    public Views.PatientView update(@PathVariable long id, @RequestBody UpdateReq r, Authentication auth) {
+        Patient p = WardScope.patient(CurrentUser.of(auth).wardId(), patients.findById(id).orElseThrow());
+        var previous = p.bed;
         if (r.note() != null) p.note = r.note();
-        if (r.phone() != null) p.phone = r.phone();
+        if (r.phone() != null) p.phone = checkedPhone(r.phone(), p.id);
         if (r.pin() != null) p.pinHash = pin(r.pin());
-        apply(p, r.bedId(), r.nurseId());
+        apply(p, r.bedId(), r.nurseId(), CurrentUser.of(auth).wardId());
+        if (!previous.id.equals(p.bed.id)) bc.bed(previous);
         bc.bedOfPatient(p.id);
         return ward.patientView(p);
     }
@@ -92,24 +98,33 @@ public class PatientController {
 
     @PostMapping("/{id}/discharge")
     @Transactional
-    public void discharge(@PathVariable long id) {
-        Patient p = patients.findById(id).orElseThrow();
+    public void discharge(@PathVariable long id, Authentication auth) {
+        Patient p = WardScope.patient(CurrentUser.of(auth).wardId(), patients.findById(id).orElseThrow());
         if (!infusions.findActiveByPatient(id).isEmpty())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "진행 중인 투여를 먼저 종료하세요");
-        Long bed = p.bed == null ? null : p.bed.id;
+        var previous = p.bed;
         p.dischargedAt = Instant.now(); p.bed = null;
         patients.save(p);
-        if (bed != null) bc.bedOfPatient(null);
+        bc.bed(previous);
     }
 
-    private void apply(Patient p, Long bedId, Long nurseId) {
+    private void apply(Patient p, Long bedId, Long nurseId, String wardId) {
         if (bedId != null) {
+            var bed = WardScope.bed(wardId, beds.findById(bedId).orElseThrow());
             patients.findByBedIdAndDischargedAtIsNull(bedId).filter(o -> !o.id.equals(p.id)).ifPresent(o -> {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환자가 있는 침상입니다");
             });
-            p.bed = beds.findById(bedId).orElseThrow();
+            p.bed = bed;
         }
-        if (nurseId != null) p.nurse = nurses.findById(nurseId).orElseThrow();
+        if (nurseId != null) p.nurse = WardScope.nurse(wardId, nurses.findById(nurseId).orElseThrow());
+    }
+
+    private String checkedPhone(String value, Long patientId) {
+        String phone = PatientPhone.forRegistration(value);
+        if (phone != null && patients.findByPhoneInAndDischargedAtIsNull(PatientPhone.variants(phone))
+                .stream().anyMatch(other -> !other.id.equals(patientId)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "환자 앱 연결 정보를 확인해 주세요");
+        return phone;
     }
 
     private String pin(String pin) {

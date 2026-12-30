@@ -65,10 +65,13 @@ public class AuthController {
     @PostMapping("/patient-login")
     @Transactional
     public Map<String, Object> patientLogin(@Valid @RequestBody PatientLogin r) {
-        String phone = r.phone().replaceAll("[^0-9]", "").replaceFirst("^(\\d{3})(\\d{3,4})(\\d{4})$", "$1-$2-$3");
-        Patient p = patients.findByPhoneAndDischargedAtIsNull(phone)
-                .filter(x -> x.pinHash != null && enc.matches(r.pin(), x.pinHash))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "전화번호 또는 PIN이 맞지 않습니다"));
+        var matches = PatientPhone.canonical(r.phone())
+                .map(phone -> patients.findByPhoneInAndDischargedAtIsNull(PatientPhone.variants(phone)))
+                .orElse(List.of());
+        // 기존 형식과 새 형식이 다른 환자를 가리키면 병동 확인 전까지 연결하지 않는다.
+        if (matches.size() != 1 || matches.getFirst().pinHash == null || !enc.matches(r.pin(), matches.getFirst().pinHash))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "전화번호 또는 PIN이 맞지 않습니다");
+        Patient p = matches.getFirst();
         if (r.googleCredential() != null && !r.googleCredential().isBlank()) link(google.verify(r.googleCredential()), null, p.id);
         return patientSession(p);
     }
