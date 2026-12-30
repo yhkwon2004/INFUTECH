@@ -95,7 +95,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           {DEMO && (
             <span className="hidden min-w-0 items-center gap-2 truncate text-xs text-sub md:flex">
               <b className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">데모</b>
-              수액 무게 시뮬레이션 데이터(CSV)를 재생 · 오른쪽 아래 ‘시연 패널’에서 병동 환경을 바꾸고 상황을 바로 낼 수 있습니다
+              수액 무게 시뮬레이션 데이터(CSV)를 재생 · 화면 아래 ‘시연 패널’에서 병동 환경을 바꾸고 상황을 바로 낼 수 있습니다
             </span>
           )}
           <div className="ml-auto flex items-center gap-2">

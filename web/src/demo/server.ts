@@ -7,7 +7,7 @@
  */
 import TRACES from './traces.json'
 import { DT, kfInit, kfStep, type Kf } from './estimator'
-import type { AlertView, BedView, Color, InfusionView, NurseView, Overview, PatientView, RecordView, SamplePoint, Workload } from '../types'
+import type { AlertView, BedView, Color, InfusionView, NurseView, Overview, PatientView, PoleView, RecordView, SamplePoint, Workload } from '../types'
 
 export class DemoError extends Error {
   constructor(public status: number, message: string, public body?: Record<string, unknown>) { super(message) }
@@ -44,6 +44,15 @@ const CONFIRM = 3                      // 같은 라벨이 3행(데이터 30초)
 const SPEED = 10                       // 잔량이 실제보다 10배 빨리 줄어 화면 변화가 보이게
 const now = () => Date.now()
 const iso = (t = now()) => new Date(t).toISOString()
+/** 데이터 시각 [s]: 환경을 불러온 뒤 재생한 양. 서버 규칙의 기다림(승격 2분 · 끊김 30초 · 종료 15분 전)은 이 시각으로 재므로 배속을 따라간다. */
+const dataNow = () => (rowNo + frac) * DT
+/** 실제 서버와 같은 기준 (server application.yml infu.alerts) */
+const RULES = { escalateAfterSec: 120, renotifyEverySec: 300, offlineAfterSec: 30, changeSoonMin: 15, batteryLowPct: 15 }
+/** 데이터셋에 없는 장치 상황(전도 · 끊김 · 배터리)은 이만큼(벽시계) 이어진 뒤 저절로 풀려 시연이 다음으로 넘어간다 */
+const DEVICE_HOLD_MS = 30e3
+/** 승격 · 재알림까지 남은 데이터 시간. 배속이 높아도 발표자가 반응할 틈이 있도록 벽시계로 최소 10초 · 30초는 둔다 */
+const escalateIn = () => Math.max(RULES.escalateAfterSec, 10 * speed)
+const renotifyIn = () => Math.max(RULES.renotifyEverySec, 30 * speed)
 
 // ── 데이터 ─────────────────────────────────────────────────────────────
 interface Nurse { id: number; employeeNo: string; name: string; role: 'HEAD' | 'NURSE' }
@@ -55,8 +64,14 @@ interface Inf {
   series: SamplePoint[]; records: RecordView[]
 }
 interface Bed { id: number; label: string; room: string; position: number }
-interface Pole { id: string; bedId?: number; battery: number; usb: boolean; rssi: number; keyIssuedAt?: string; fallenUntil?: number }
-interface Alert extends AlertView { infusionPk?: number }
+interface Pole {
+  id: string; bedId?: number; battery: number; usb: boolean; rssi: number; keyIssuedAt?: string
+  fallenUntil?: number                                          // 폴대 전도: 다시 세우는 시각
+  offlineSince?: number; offlineData?: number; onlineAt?: number  // 연결 끊김: 끊긴 시각(벽시계 · 데이터 시각), 다시 붙는 시각
+  chargeAt?: number                                             // 배터리 부족: 충전기를 꽂는 시각
+}
+/** notifyAt: 응급 알림의 다음 승격 · 재알림 시각 [데이터 초] (서버 Alert.nextNotifyAt) */
+interface Alert extends AlertView { infusionPk?: number; notifyAt?: number }
 
 const nurses: Nurse[] = [
   { id: 1, employeeNo: 'N1001', name: '김수연', role: 'HEAD' },
@@ -122,6 +137,10 @@ let callPatient = 0
 function loadEnv(key: string) {
   const env = ENVS[key]; envKey = key; localStorage.setItem(ENV_KEY, key)
   patients.length = 0; infs.length = 0; alerts.length = 0; fillerOf.clear()
+  poles.forEach((x, i) => {
+    x.fallenUntil = x.offlineSince = x.offlineData = x.onlineAt = x.chargeAt = undefined
+    if (i < 10) { x.battery = 40 + ((i * 37) % 60); x.usb = i % 3 === 0 }
+  })
   beds.forEach((b, i) => { b.room = env.rooms[Math.floor(i / 6)]; b.label = `${b.room}-${b.position}` })
   env.patients.forEach((d, pi) => {
     patients.push({ id: pi + 1, name: d.name, birthDate: d.birth, sex: d.sex, nurseId: d.nurse, bedId: pi + 1, phone: `010-1000-${String(pi + 1).padStart(4, '0')}`, admittedAt: now() - (2 + pi) * 86400e3 })
@@ -162,7 +181,7 @@ let muteUntil = 0
 const pct = (i: Inf) => (100 * i.remainingMl) / i.volumeMl
 function infColor(i: Inf): Color {
   if (i.fsm === 'ALARM' || alerts.some((a) => a.infusionId === i.id && a.severity === 'EMERGENCY' && a.status === 'OPEN')) return 'RED'
-  if (i.status !== 'RUNNING') return 'GRAY'
+  if (i.status !== 'RUNNING' || poleOf(i)?.offlineSince) return 'GRAY'
   if (i.remainingMl <= 10) return 'RED'
   const p = pct(i)
   if (p < 30) return p < 10 ? 'RED' : 'ORANGE'
@@ -172,6 +191,7 @@ const active = (i: Inf) => ['PRESCRIBED', 'RUNNING', 'PAUSED'].includes(i.status
 const mask = (n: string) => (n.length <= 2 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n[n.length - 1])
 const bedOf = (id?: number) => beds.find((b) => b.id === id)
 const patientOnBed = (bedId: number) => patients.find((p) => p.bedId === bedId)
+const poleOf = (i: Inf) => poles.find((x) => x.id === i.poleId)
 
 function patientView(p: Patient): PatientView {
   const n = nurses.find((x) => x.id === p.nurseId)
@@ -179,19 +199,22 @@ function patientView(p: Patient): PatientView {
     nurseName: n?.name, bedLabel: bedOf(p.bedId)?.label, admittedAt: iso(p.admittedAt) }
 }
 function infView(i: Inf): InfusionView {
-  const running = i.status === 'RUNNING'
+  const running = i.status === 'RUNNING' && !poleOf(i)?.offlineSince
   const flowing = running && i.flow > 1
   // 행 사이(다음 측정까지)는 추정한 속도로 줄어드는 양을 이어 그린다 → 잔량이 0.1 mL 단위로 끊김 없이 내려간다
   const rem = Math.max(0, i.remainingMl - (flowing && i.csvLabel !== 'sensor_error' ? (i.flow / 3600) * DT * frac : 0))
-  // 실제 서버와 같이, 투여 중이 아닌 수액은 잔량을 측정값 없음(null mL, -1 %)으로 보낸다
+  // 실제 서버와 같이, 투여 중이 아니거나 폴대 연결이 끊긴 수액은 측정값 없음(null mL, -1 %)으로 보낸다
   return { id: i.id, channel: i.channel, drugName: i.drugName, volumeMl: i.volumeMl, rxRateMlh: i.rxRateMlh, dripSet: i.dripSet, status: i.status,
     startedAt: i.startedAt ? iso(i.startedAt) : undefined, remainingMl: running ? Math.round(rem * 10) / 10 : undefined,
     remainingPct: running ? Math.round((1000 * rem) / i.volumeMl) / 10 : -1,
     flowMlh: running ? Math.round(i.flow * 10) / 10 : undefined,
     etaAt: flowing ? iso(now() + ((rem / i.flow) * 3600e3) / speed) : undefined,
-    phase: 'MONITOR', fsm: i.fsm, label: i.label, probs: i.probs, color: infColor(i), updatedAt: iso() }
+    phase: 'MONITOR', fsm: running ? i.fsm : undefined, label: running ? i.label : undefined, probs: running ? i.probs : undefined,
+    color: infColor(i), updatedAt: iso() }
 }
-function alertView(a: Alert): AlertView { return { ...a } }
+const poleView = (x: Pole): PoleView => ({ id: x.id, online: !x.offlineSince, lastSeenAt: iso(x.offlineSince ?? now()), batteryPct: Math.round(x.battery),
+  charging: x.usb && x.battery < 99, usbPower: x.usb, rssi: x.rssi, fw: 'demo-1.0' })
+function alertView(a: Alert): AlertView { const v: Alert = { ...a }; delete v.notifyAt; return v }
 function bedView(b: Bed): BedView {
   const p = patientOnBed(b.id)
   const pole = poles.find((x) => x.bedId === b.id)
@@ -201,7 +224,9 @@ function bedView(b: Bed): BedView {
   const rank: Record<Color, number> = { EMPTY: -1, GREEN: 0, GRAY: 1, ORANGE: 2, RED: 3 }
   const infusions = list.map(infView)
   for (const i of infusions) if (rank[i.color] > rank[color]) color = i.color
+  const offline = !!pole?.offlineSince
   if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
+  else if (p && offline && list.length) color = 'GRAY'          // 서버 규칙: 응급이 없으면 끊긴 폴대의 침상은 회색 '오프라인'
   else if (p && open.some((a) => a.severity === 'WARNING') && rank[color] < 2) color = 'ORANGE'
   let statusText = '정상'
   if (!p) statusText = '빈 침상'
@@ -209,6 +234,7 @@ function bedView(b: Bed): BedView {
   else if (list.some((i) => i.anomaly === 'FREE_FLOW' && i.fsm === 'ALARM')) statusText = '급속 의심'
   else if (list.some((i) => i.anomaly === 'BACKFLOW' && i.fsm === 'ALARM')) statusText = '역류·외력 의심'
   else if (list.some((i) => i.anomaly === 'OCCLUSION' && i.fsm === 'ALARM')) statusText = '폐색 의심'
+  else if (offline && list.length) statusText = '오프라인'
   else if (list.some((i) => i.anomaly === 'SENSOR_FAULT')) statusText = '센서 이상'
   else if (list.some((i) => i.anomaly === 'RATE_DEVIATION')) statusText = '속도 느림'
   else if (list.some((i) => i.status === 'RUNNING' && i.remainingMl <= 10) || open.some((a) => a.type === 'EMPTY')) statusText = '소진 — 교체 필요'
@@ -220,7 +246,7 @@ function bedView(b: Bed): BedView {
   else if (color === 'GRAY') statusText = '확인 중'
   return {
     bedId: b.id, label: b.label, room: b.room, position: b.position, patient: p ? patientView(p) : undefined,
-    pole: pole ? { id: pole.id, online: true, lastSeenAt: iso(), batteryPct: Math.round(pole.battery), charging: pole.usb && pole.battery < 99, usbPower: pole.usb, rssi: pole.rssi, fw: 'demo-1.0' } : undefined,
+    pole: pole ? poleView(pole) : undefined,
     infusions, color, statusText, openAlerts: open.map(alertView),
   }
 }
@@ -243,9 +269,16 @@ const TEXT: Record<string, [AlertView['severity'], string]> = {
   POLE_FALL: ['EMERGENCY', '폴대 전도 의심 — 환자·폴대 확인'],
   RATE_DEVIATION: ['WARNING', '처방 대비 투여 속도 불일치 (느림)'], SENSOR_FAULT: ['WARNING', '로드셀 센서 이상 — 감시 중단, 장치 점검'],
   EMPTY: ['EMERGENCY', '수액 소진 — 즉시 교체·중단'], NURSE_CALL: ['WARNING', '환자 호출'], LOW: ['WARNING', '잔량 부족 (50 mL 이하) — 교체 준비'],
+  CHANGE_SOON: ['WARNING', '곧 투여 종료 — 교체 준비'], DEVICE_OFFLINE: ['WARNING', '폴대 연결 끊김 — 감시 중단'], BATTERY_LOW: ['WARNING', '폴대 배터리 부족'],
 }
 function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = {}) {
-  if (alerts.some((a) => a.type === type && a.patientId === p.id && a.status === 'OPEN' && (!inf || a.infusionId === inf.id))) return
+  const open = alerts.find((a) => a.type === type && a.patientId === p.id && a.status === 'OPEN' && (!inf || a.infusionId === inf.id))
+  if (open) {
+    // 실제 서버와 같다: 다시 온 호출은 횟수를 올려 다시 알리고, 문구가 달라진 알림(남은 시간 등)은 내용만 고친다
+    if (type === 'NURSE_CALL') { open.occurrences++; open.updatedAt = iso(); emit.alert(open, 'repeat') }
+    else if (extra.message && extra.message !== open.message) { open.message = extra.message; open.updatedAt = iso(); emit.alert(open, 'updated') }
+    return
+  }
   const [severity, text] = TEXT[type]
   const n = nurses.find((x) => x.id === p.nurseId)
   const a: Alert = {
@@ -253,6 +286,7 @@ function raise(type: string, p: Patient, inf?: Inf, extra: Partial<AlertView> = 
     bedLabel: bedOf(p.bedId)?.label, infusionId: inf?.id, channel: inf?.channel, poleId: inf?.poleId ?? poles.find((x) => x.bedId === p.bedId)?.id, createdAt: iso(), updatedAt: iso(),
     occurrences: 1, escalationLevel: 0, assignedNurseId: n?.id, assignedNurseName: n?.name, ...extra,
   }
+  if (severity === 'EMERGENCY') a.notifyAt = dataNow() + escalateIn()    // 이때까지 확인이 없으면 승격
   alerts.unshift(a)
   inf?.records.push({ id: ++seq, ts: iso(), kind: 'ALERT', detail: a.message })
   emit.alert(a, 'created')
@@ -294,6 +328,9 @@ function stepRow() {
       }
     }
     if (inf.status !== 'RUNNING') continue
+    // 폴대가 끊겼거나 넘어져 있는 동안에는 쓸 수 있는 측정이 들어오지 않는다 → 그 채널은 재생을 멈춘다
+    const pole = poleOf(inf)
+    if (pole?.offlineSince || pole?.fallenUntil) continue
     const rx = inf.rxRateMlh ?? inf.baseRate
     // 재생할 구간 고르기: 끝나면 정상 구간으로, 잔량이 적어지면 '잔량 부족 → 투여 완료' 구간으로 (이 구간은 무게를 그대로 잔량으로 쓴다)
     const end = SEG.low_then_complete
@@ -336,6 +373,10 @@ function stepRow() {
     inf.label = p >= 0.99 ? (want as string) : 'NORMAL'
     if (inf.remainingMl <= Math.min(50, 0.25 * inf.volumeMl) && inf.remainingMl > 10) raise('LOW', pt, inf)
     if (inf.remainingMl <= 10) { raise('EMPTY', pt, inf); if (lab === 'complete') inf.flow = 0 }
+    // 종료 임박 (서버 RuleEngine): 흐름이 안정적이고 종료 예상이 15분 안쪽이면 교체 준비 알림. 남은 분이 바뀌면 문구만 고친다
+    const etaMin = inf.flow > 1 ? (inf.remainingMl / inf.flow) * 60 : Infinity
+    if (inf.fsm === 'MONITOR' && inf.label === 'NORMAL' && inf.remainingMl > 0.5 && etaMin <= RULES.changeSoonMin)
+      raise('CHANGE_SOON', pt, inf, { message: `${TEXT.CHANGE_SOON[1]} · CH${inf.channel} · 약 ${Math.max(1, Math.floor(etaMin))}분 남음` })
     const last = inf.series[inf.series.length - 1]
     if (!last || now() - Date.parse(last.ts) > 10e3) {
       inf.series.push({ ts: iso(), remainingMl: inf.remainingMl, flowMlh: inf.flow, pFreeFlow: inf.probs[1], pOcclusion: inf.probs[2], label: inf.label })
@@ -345,6 +386,48 @@ function stepRow() {
   for (const p of poles) p.battery = p.usb ? Math.min(100, p.battery + 0.005) : Math.max(5, p.battery - 0.0015)
 }
 
+// ── 장치 상태 · 서버 규칙 ───────────────────────────────────────────────
+// 폴대 전도 · 연결 끊김 · 배터리 부족은 데이터셋에 없는 상황이라 시연 패널에서 낼 때 일어난다 (알림 흐름만 재현).
+// 미확인 승격 · 재알림은 실제 서버(AlertService.escalateDue)와 같은 기준으로, 데이터 시각에 맞춰 돈다.
+const resolveBed = (p: Patient, type: string) =>
+  alerts.filter((a) => a.type === type && a.patientId === p.id && a.status !== 'RESOLVED').forEach((a) => { a.status = 'RESOLVED'; a.updatedAt = iso(); emit.alert(a, 'resolved') })
+
+function rules() {
+  const t = dataNow()
+  for (const pole of poles) {
+    const p = pole.bedId ? patientOnBed(pole.bedId) : undefined
+    // 폴대 전도: 30초 뒤 다시 세운 것으로 보고 해제 (장치의 POLE_UPRIGHT)
+    if (pole.fallenUntil && now() >= pole.fallenUntil) { pole.fallenUntil = undefined; if (p) resolveBed(p, 'POLE_FALL') }
+    // 연결 끊김: 마지막 수신 뒤 30초(데이터 시각)가 지나면 오프라인 알림, 그 뒤 30초(벽시계)에 다시 붙는다
+    if (pole.offlineSince) {
+      if (!pole.onlineAt && t - (pole.offlineData ?? t) >= RULES.offlineAfterSec) {
+        pole.onlineAt = now() + DEVICE_HOLD_MS
+        if (p) raise('DEVICE_OFFLINE', p, undefined, { message: `${TEXT.DEVICE_OFFLINE[1]} · 마지막 수신 ${Math.round(t - (pole.offlineData ?? t))}초 전` })
+      }
+      if (pole.onlineAt && now() >= pole.onlineAt) {
+        pole.offlineSince = pole.offlineData = pole.onlineAt = undefined
+        if (p) resolveBed(p, 'DEVICE_OFFLINE')
+      }
+    }
+    // 배터리 부족 (서버 RuleEngine: 15 % 미만이고 전원이 없을 때). 30초 뒤 충전기를 꽂은 것으로 보고 해제
+    if (p && !pole.offlineSince && !pole.usb && pole.battery < RULES.batteryLowPct) {
+      pole.chargeAt ??= now() + DEVICE_HOLD_MS
+      raise('BATTERY_LOW', p, undefined, { message: `${TEXT.BATTERY_LOW[1]} · ${Math.round(pole.battery)}%` })
+    }
+    if (pole.chargeAt && now() >= pole.chargeAt) {
+      pole.chargeAt = undefined; pole.usb = true; pole.battery = Math.max(pole.battery, RULES.batteryLowPct + 5)
+      if (p) resolveBed(p, 'BATTERY_LOW')
+    }
+  }
+  // 확인되지 않은 응급 알림: 2분 뒤 수간호사에게 승격, 이후 5분마다 다시 알림
+  for (const a of alerts) {
+    if (a.status !== 'OPEN' || a.notifyAt == null || a.notifyAt > t) continue
+    if (a.snoozedUntil && Date.parse(a.snoozedUntil) > now()) continue
+    a.escalationLevel++; a.notifyAt = t + renotifyIn(); a.updatedAt = iso()
+    emit.alert(a, 'escalated')
+  }
+}
+
 /** 0.25초마다: 배속만큼 데이터 시간을 흘려 행을 재생하고, 행 사이에서도 화면을 갱신한다. */
 const TICK_MS = 250
 function tick() {
@@ -352,15 +435,19 @@ function tick() {
   let n = 0
   while (frac >= 1 && n++ < 20) { frac -= 1; stepRow() }
   if (frac >= 1) frac = 0
+  rules()
   for (const b of beds) if (patientOnBed(b.id)) emit.bed(bedView(b))
 }
 
 // ── 시연 제어 (DemoPanel) ──────────────────────────────────────────────
-export const DEMO_KINDS: { key: string; label: string; hint: string }[] = [
-  { key: 'fast_flow', label: '과속', hint: '조절기 풀림' }, { key: 'occlusion', label: '막힘', hint: '라인 꺾임' },
-  { key: 'slow_flow', label: '저속', hint: '처방보다 느림' }, { key: 'line_pull', label: '라인 당김', hint: '외력' },
-  { key: 'sway', label: '흔들림', hint: '이동 · 보행' }, { key: 'sensor_error', label: '센서 오류', hint: '값 누락' },
-  { key: 'low_volume', label: '잔량 부족', hint: '→ 투여 완료' }, { key: 'call', label: '환자 호출', hint: '앱 · QR 화면' },
+/** group: data = 데이터셋 구간을 재생, device = 데이터셋에 없는 장치 상황(알림 흐름만 재현) */
+export const DEMO_KINDS: { key: string; label: string; hint: string; group: 'data' | 'device' }[] = [
+  { key: 'fast_flow', label: '과속', hint: '조절기 풀림', group: 'data' }, { key: 'occlusion', label: '막힘', hint: '라인 꺾임', group: 'data' },
+  { key: 'slow_flow', label: '저속', hint: '처방보다 느림', group: 'data' }, { key: 'line_pull', label: '라인 당김', hint: '외력', group: 'data' },
+  { key: 'sway', label: '흔들림', hint: '이동 · 보행', group: 'data' }, { key: 'sensor_error', label: '센서 오류', hint: '값 누락', group: 'data' },
+  { key: 'low_volume', label: '잔량 부족', hint: '교체 임박 → 소진', group: 'data' }, { key: 'call', label: '환자 호출', hint: '앱 · QR 화면', group: 'data' },
+  { key: 'pole_fall', label: '폴대 전도', hint: '넘어짐 감지', group: 'device' }, { key: 'offline', label: '연결 끊김', hint: 'Wi-Fi · 전원', group: 'device' },
+  { key: 'battery', label: '배터리 부족', hint: '충전 필요', group: 'device' },
 ]
 export const demoControl = {
   envs: Object.entries(ENVS).map(([key, e]) => ({ key, name: e.name, desc: e.desc })),
@@ -383,6 +470,19 @@ export const demoControl = {
   trigger(kind: string, bed?: string): string {
     const pt = bed ? patients.find((p) => bedOf(p.bedId)?.label === bed) : undefined
     if (kind === 'call') { const p = pt ?? patients.find((x) => x.id === callPatient)!; raise('NURSE_CALL', p); return `${bedOf(p.bedId)?.label} 환자 호출` }
+    if (kind === 'pole_fall' || kind === 'offline' || kind === 'battery') {
+      // 장치 상황: 침상을 고르지 않으면 열린 알림도 진행 중인 장치 상황도 없는 첫 침상에 낸다
+      const poleFor = (x: Patient) => poles.find((q) => q.bedId === x.bedId)
+      const idle = (x: Patient) => { const q = poleFor(x); return !!q && !q.fallenUntil && !q.offlineSince && !q.chargeAt }
+      const target = pt ?? patients.find((x) => idle(x) && !alerts.some((a) => a.patientId === x.id && a.status === 'OPEN')) ?? patients.find(idle)
+      const pole = target && poleFor(target)
+      if (!target || !pole || !idle(target)) return '지금 그 상황을 낼 수 있는 폴대가 없습니다 (진행 중인 장치 상황이 끝난 뒤 다시)'
+      const where = bedOf(target.bedId)?.label
+      if (kind === 'pole_fall') { pole.fallenUntil = now() + DEVICE_HOLD_MS; raise('POLE_FALL', target); return `${where} 폴대 전도 (30초 뒤 다시 세움)` }
+      if (kind === 'offline') { pole.offlineSince = now(); pole.offlineData = dataNow(); return `${where} 연결 끊김 (30초 무수신 뒤 알림)` }
+      pole.usb = false; pole.battery = 12
+      return `${where} 배터리 12% (30초 뒤 충전기 연결)`
+    }
     const free = infs.filter((i) => i.status === 'RUNNING' && !i.anomaly && (!i.play || i.play.seg.kind === 'normal') && (!pt || i.patientId === pt.id) && i.remainingMl > 20)
       .sort((a, b) => b.remainingMl - a.remainingMl)
     const inf = kind === 'low_volume' ? free[free.length - 1] : free.find((i) => i.remainingMl > 60)
@@ -400,7 +500,8 @@ export const demoControl = {
 }
 
 export function startDemo(e: Emit) {
-  emit.bed = e.bed; emit.alert = e.alert
+  // 알림은 복사본으로 내보낸다 — 화면이 가진 값이 여기서 상태를 바꿀 때 함께 바뀌면 '열림 → 확인' 같은 변화를 화면이 알아채지 못한다
+  emit.bed = e.bed; emit.alert = (a, ev) => e.alert(alertView(a), ev)
   if (!running) { running = true; setInterval(tick, TICK_MS) }
 }
 
@@ -447,7 +548,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
       if (open.some((a) => a.severity === 'EMERGENCY')) color = 'RED'
       const friendlyText = list.length === 0 ? '처방 대기 중' : open.some((a) => a.type === 'NURSE_CALL') || color === 'RED' ? '간호사가 곧 방문합니다'
         : color === 'ORANGE' ? '곧 교체 시간입니다' : '순조롭게 투여 중 ✓'
-      return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: true, serverTime: iso() }
+      return { patient: { ...patientView(pt), name: mask(pt.name) }, infusions: list.map(infView), color, friendlyText, deviceOnline: !poles.find((x) => x.bedId === pt.bedId)?.offlineSince, serverTime: iso() }
     }
     if (p === '/me/alerts') {
       const nice: Record<string, string> = { FREE_FLOW: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요', OCCLUSION: '수액 흐름에 이상이 감지되어 간호사에게 알렸어요',
@@ -558,7 +659,7 @@ export function demoApi(method: string, path: string, body: Record<string, unkno
   }
 
   if (p === '/poles' && method === 'GET') return poles.map((x) => ({
-    pole: { id: x.id, online: true, lastSeenAt: iso(), batteryPct: Math.round(x.battery), charging: x.usb && x.battery < 99, usbPower: x.usb, rssi: x.rssi, fw: 'demo-1.0' },
+    pole: poleView(x),
     bed: bedOf(x.bedId)?.label ?? '', keyIssuedAt: x.keyIssuedAt ?? '',
   }))
   if (p === '/poles' && method === 'POST') {

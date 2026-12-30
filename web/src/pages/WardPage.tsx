@@ -14,7 +14,7 @@ const RECENT_MS = 10 * 60000   // 처리된 알림을 병동 화면에 남겨 �
 
 function Kpi({ label, short, value, sub, icon, tone }: { label: string; short: string; value: string | number; sub: string; icon: React.ReactNode; tone: string }) {
   return (
-    <Card className="p-2.5 md:p-4 xl:p-5">
+    <Card className="p-2.5 md:p-4 xl:p-5 [@media(max-height:820px)]:md:py-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold text-sub"><span className="md:hidden">{short}</span><span className="hidden md:inline">{label}</span></div>
@@ -22,7 +22,7 @@ function Kpi({ label, short, value, sub, icon, tone }: { label: string; short: s
         </div>
         <div className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg bg-canvas text-sub xl:grid">{icon}</div>
       </div>
-      <div className="mt-3 hidden text-xs text-sub md:block">{sub}</div>
+      <div className="mt-3 hidden text-xs text-sub md:block [@media(max-height:820px)]:md:hidden">{sub}</div>
     </Card>
   )
 }

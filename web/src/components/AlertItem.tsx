@@ -158,8 +158,9 @@ export function HandledItem({ a }: { a: AlertView }) {
         <span className="text-sub">{plain(a.message).split(' — ')[0]}</span>
       </div>
       <div className="tabular mt-0.5 text-xs text-sub">
-        {a.status === 'ACKED'
-          ? <>{a.ackedAt ? `${took(a.createdAt, a.ackedAt)} 만에 확인` : '확인'}{a.ackedByName && ` · ${a.ackedByName}`}{after && <> · <b className="font-semibold text-ink">{after}</b></>}</>
+        {a.status === 'ACKED' || a.ackedAt
+          ? <>{a.ackedAt ? `${took(a.createdAt, a.ackedAt)} 만에 확인` : '확인'}{a.ackedByName && ` · ${a.ackedByName}`}
+            {after ? <> · <b className="font-semibold text-ink">{after}</b></> : a.status === 'RESOLVED' && ' · 이후 정상으로 돌아옴'}</>
           : '원인이 사라져 자동으로 닫힘'}
       </div>
     </>
