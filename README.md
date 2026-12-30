@@ -9,8 +9,10 @@
 [![소개 영상](docs/media/infutech-intro-poster.jpg)](docs/media/infutech-intro.mp4)
 
 - **데모 대시보드** (서버 없이 브라우저 안 가상 병동): https://infutech-demo.vercel.app — 사번 `N1001` / `infu1234`
-  데모의 무게와 상태는 수액 무게 시뮬레이션 데이터셋(10초 간격 CSV)에서 뽑은 구간을 10배속으로 재생합니다 (`web/src/demo/traces.json`, 추출: `tools/demo-data/build_traces.py`).
-  5분 주기: 호출(20초) → 과속(30초) → 막힘(80초) → 흔들림(135초) → 라인 당김(175초) → 저속(205초) → 센서 오류(255초). 데이터셋은 전부 가상 데이터입니다.
+  데모의 무게와 상태는 수액 무게 시뮬레이션 데이터셋(10초 간격 CSV)에서 뽑은 구간을 10배속으로 재생합니다 (`web/src/demo/traces.json`, 추출: `tools/demo-data/build_traces.py`). 데이터셋은 전부 가상 데이터입니다.
+  - **시연 패널** (오른쪽 아래): 병동 환경 4종 — 내과 병동(성인 · 고령) · 소아 병동(60 gtt 저유속) · 응급실(고유속) · 중환자실(한 폴대 3~4줄) — 을 바꾸고,
+    과속 · 막힘 · 저속 · 라인 당김 · 흔들림 · 센서 오류 · 잔량 부족 · 환자 호출을 버튼으로 바로 냅니다 (누른 뒤 약 6초).
+  - 자동 재생(5분 주기): 호출 12초 → 과속 25초 → 막힘 70초 → 흔들림 120초 → 라인 당김 160초 → 저속 195초 → 센서 오류 250초. 접힌 패널에 다음 상황과 남은 시간이 보입니다.
 - **실데이터 대시보드**: https://infutech-dashboard.vercel.app → 서버 https://infutech-server.vercel.app (Supabase DB). 계정 · 설정은 [`docs/DEPLOY.md`](docs/DEPLOY.md)
 - `main`에 push하면 바뀐 폴더의 Vercel 프로젝트만 자동으로 다시 배포됩니다.
 
