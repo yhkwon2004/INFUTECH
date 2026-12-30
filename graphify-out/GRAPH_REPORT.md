@@ -9,97 +9,97 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2046ee78`
+- Built from commit: `7b245c2b`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - infu_pole.ino
-- AuthController
 - server.ts
-- AppProperties
+- instant
+- JwtService
 - WardService
-- WebSocketConfig.java
-- org.springframework.transaction.annotation.Transactional
 - steps
 - steps
+- api.ts
+- AppProperties
 - app_state.dart
+- GoogleTokenVerifierTest.java
+- org.springframework.data.jpa.repository.JpaRepository
 - api.dart
-- java.util.List
+- org.springframework.security.core.Authentication
+- org.springframework.transaction.annotation.Transactional
 - MqttGateway
-- App.tsx
-- web/package.json
-- store.ts
 - numpy
-- codemap.yml
-- models.dart
-- dependencies
+- web/package.json
 - PatientsPage.tsx
+- .of
+- BedDrawer.tsx
+- store.ts
+- Channel
+- codemap.yml
+- dependencies
+- models.dart
 - Ads1232
-- golden.py
+- sim.py
+- .prescribe
 - Type
+- build_traces.py
 - InfusionController
 - V1__init.sql
-- BedDrawer.tsx
-- sim.py
-- InfusionService
-- Patient
+- golden.py
 - DemoSeeder
-- PatientController
-- WardPage.tsx
+- App.tsx
+- Layout.tsx
+- DatabaseUrlEnvironment.java
+- Pole
 - google_auth.dart
 - dashboard-app/package.json
-- DatabaseUrlEnvironment.java
-- .of
-- MeController.java
+- keepalive.yml
+- google_button.dart
 - login_screen.dart
-- PcCard.tsx
+- AlertService
+- Views
 - compilerOptions
 - colors.dart
 - status_card.dart
-- org.springframework.security.core.Authentication
-- dependencies
-- PoleController
-- Views
 - infu
-- post
+- PatientLive.tsx
 - call_nurse_button.dart
-- .raise
+- .admit
 - record.cjs
+- dependencies
 - ExampleInstrumentedTest.java
-- .bedView
-- .overview
-- Pole
+- GoogleButton.tsx
 - notify.dart
 - TelemetrySample
 - main
-- .bedViewForBed
+- .raise
 - spring
-- GoogleButton.tsx
-- core.py
 - ApiExceptionHandler.java
-- .alert
+- make_icons.py
 - mqtt
-- AlertItem.tsx
 - web/vercel.json
 - main.dart
-- google_button.dart
 - home_screen.dart
+- Nurse
 - application.yml
 - alerts
 - datasource
-- friendly_header.dart
-- export_c.py
 - Status
 - web_button_web.dart
-- BagPhysics
+- core.py
+- Alert
 - jpa
+- PolesPage
 - analysis_options.yaml
 - widget_test.dart
 - Status
-- InfusionRecord
 - device
 - V3__serverless.sql
+- com.getcapacitor.BridgeActivity
+- server/vercel.json
+- AppState
 
 ## God Nodes (most connected - your core abstractions)
 1. `WardService` - 43 edges
@@ -134,15 +134,15 @@
 Cohesion: 0.05
 Nodes (60): batteryPct(), buzzerWrite(), CmdMsg, buf, fleet, EvtMsg, buf, flushEvents() (+52 more)
 
-### Community 1 - "AuthController"
+### Community 1 - "server.ts"
 Cohesion: 0.06
 Nodes (56): active(), Alert, alerts, alertView(), Anomaly, Bed, bedOf(), beds (+48 more)
 
-### Community 2 - "server.ts"
+### Community 2 - "instant"
 Cohesion: 0.09
 Nodes (3): CurrentUser, Infusion, Patient
 
-### Community 3 - "AppProperties"
+### Community 3 - "JwtService"
 Cohesion: 0.07
 Nodes (4): JwtService, SecurityConfig, WebSocketConfig, ChannelInterceptor
 
@@ -150,19 +150,19 @@ Nodes (4): JwtService, SecurityConfig, WebSocketConfig, ChannelInterceptor
 Cohesion: 0.14
 Nodes (16): AlertRepo, BedRepo, InfusionRepo, NurseRepo, PatientRepo, PoleRepo, RecordRepo, Broadcaster (+8 more)
 
-### Community 5 - "WebSocketConfig.java"
+### Community 5 - "steps"
 Cohesion: 0.05
 Nodes (38): defaults, runs-on, steps, concurrency, cancel-in-progress, group, run, ALIAS (+30 more)
 
-### Community 6 - "org.springframework.transaction.annotation.Transactional"
+### Community 6 - "steps"
 Cohesion: 0.05
 Nodes (39): defaults, runs-on, steps, concurrency, cancel-in-progress, group, run, ALIAS (+31 more)
 
-### Community 7 - "steps"
+### Community 7 - "api.ts"
 Cohesion: 0.14
 Nodes (29): lucide-react, api(), ApiError, del(), post(), AI_LABEL, AiLine(), AlertItem() (+21 more)
 
-### Community 8 - "steps"
+### Community 8 - "AppProperties"
 Cohesion: 0.10
 Nodes (8): AppProperties, Device, Push, CnnModel, DeviceCommandQueue, DeviceIngestService, DeviceKeyService, DeviceController
 
@@ -170,27 +170,27 @@ Nodes (8): AppProperties, Device, Push, CnnModel, DeviceCommandQueue, DeviceInge
 Cohesion: 0.05
 Nodes (30): api, _apply, banner, callNurse, cancelPendingGoogle, _diffNotices, dismissBanner, dispose (+22 more)
 
-### Community 10 - "api.dart"
+### Community 10 - "GoogleTokenVerifierTest.java"
 Cohesion: 0.10
 Nodes (5): Google, Jwt, GoogleTokenVerifier, GoogleUser, GoogleTokenVerifierTest
 
-### Community 11 - "java.util.List"
+### Community 11 - "org.springframework.data.jpa.repository.JpaRepository"
 Cohesion: 0.10
 Nodes (6): Bed, DeviceToken, Room, DeviceTokenRepo, RoomRepo, SampleRepo
 
-### Community 12 - "MqttGateway"
+### Community 12 - "api.dart"
 Cohesion: 0.06
 Nodes (27): Api, ApiException, base, body, callNurse, code, _defaultBase, googleClientId (+19 more)
 
-### Community 13 - "App.tsx"
+### Community 13 - "org.springframework.security.core.Authentication"
 Cohesion: 0.10
 Nodes (5): Pole, MeController, TokenReq, BindReq, CreateReq
 
-### Community 14 - "web/package.json"
+### Community 14 - "org.springframework.transaction.annotation.Transactional"
 Cohesion: 0.13
 Nodes (9): SocialAccount, Provider, GOOGLE, SocialAccountRepo, AuthController, GoogleLogin, NurseLogin, PasswordChange (+1 more)
 
-### Community 16 - "store.ts"
+### Community 16 - "MqttGateway"
 Cohesion: 0.09
 Nodes (3): Mqtt, EmbeddedBroker, MqttGateway
 
@@ -198,43 +198,43 @@ Nodes (3): Mqtt, EmbeddedBroker, MqttGateway
 Cohesion: 0.16
 Nodes (15): build(), confusion(), dequantize(), ece(), fast_forward(), fit_temperature(), forward(), im2col() (+7 more)
 
-### Community 18 - "codemap.yml"
+### Community 18 - "web/package.json"
 Cohesion: 0.10
 Nodes (27): tailwindcss, @tailwindcss/vite, @types/node, @types/qrcode, @types/react, @types/react-dom, typescript, vite (+19 more)
 
-### Community 19 - "models.dart"
+### Community 19 - "PatientsPage.tsx"
 Cohesion: 0.19
 Nodes (20): qrcode, AdmitModal(), save(), AppQr(), BedDrawer(), reload(), Link, PatientQr() (+12 more)
 
-### Community 20 - "dependencies"
+### Community 20 - ".of"
 Cohesion: 0.11
 Nodes (5): AlertController, AssignReq, SnoozeReq, NurseView, Workload
 
-### Community 21 - "PatientsPage.tsx"
+### Community 21 - "BedDrawer.tsx"
 Cohesion: 0.16
 Nodes (22): BedCard(), InfusionPanel(), Probs(), Field(), Inf, clock(), COLOR, eta() (+14 more)
 
-### Community 22 - "Ads1232"
+### Community 22 - "store.ts"
 Cohesion: 0.13
 Nodes (14): startDemo(), connectLive(), poll(), alarm(), beep(), AuthState, recount(), SEV (+6 more)
 
-### Community 23 - "golden.py"
+### Community 23 - "Channel"
 Cohesion: 0.14
 Nodes (5): run(), Channel, Output, windows(), scenario_eval()
 
-### Community 24 - "Type"
+### Community 24 - "codemap.yml"
 Cohesion: 0.08
 Nodes (23): concurrency, cancel-in-progress, group, jobs, update, name, on, push (+15 more)
 
-### Community 25 - "InfusionController"
+### Community 25 - "dependencies"
 Cohesion: 0.08
 Nodes (23): dependencies, flutter, flutter_local_notifications, google_sign_in, google_sign_in_web, http, intl, shared_preferences (+15 more)
 
-### Community 26 - "V1__init.sql"
+### Community 26 - "models.dart"
 Cohesion: 0.09
 Nodes (16): active, color, createdAt, deviceOnline, dripSet, etaAt, flowMlh, id (+8 more)
 
-### Community 27 - "BedDrawer.tsx"
+### Community 27 - "Ads1232"
 Cohesion: 0.09
 Nodes (16): Ads1232, a0_, acc_, AVG, blk_, Block, n, v (+8 more)
 
@@ -242,171 +242,171 @@ Nodes (16): Ads1232, a0_, acc_, AVG, blk_, Block, n, v (+8 more)
 Cohesion: 0.15
 Nodes (6): HttpTransport, inject(), log(), run(), on_connect(), start_control()
 
-### Community 30 - "Patient"
+### Community 30 - "Type"
 Cohesion: 0.10
 Nodes (20): Severity, EMERGENCY, INFO, WARNING, Type, BACKFLOW, BAG_CHANGED, BATTERY_LOW (+12 more)
 
-### Community 32 - "DemoSeeder"
+### Community 32 - "build_traces.py"
 Cohesion: 0.17
 Nodes (9): arr(), cfloat(), main(), load(), main(), _rle(), roughness(), runs() (+1 more)
 
-### Community 33 - "PatientController"
+### Community 33 - "InfusionController"
 Cohesion: 0.19
 Nodes (7): PrescribeReq, InfusionController, NoteReq, RateReq, InfusionView, RecordView, SamplePoint
 
-### Community 34 - "WardPage.tsx"
+### Community 34 - "V1__init.sql"
 Cohesion: 0.21
 Nodes (19): alert, alert_device_event, alert_open, bed, device_token, infusion, infusion_active, infusion_patient (+11 more)
 
-### Community 35 - "google_auth.dart"
+### Community 35 - "golden.py"
 Cohesion: 0.22
 Nodes (9): cases(), make_sequence(), bump_wave(), channel_signal(), ChannelSpec, drops(), Event, random_spec() (+1 more)
 
-### Community 36 - "dashboard-app/package.json"
+### Community 36 - "DemoSeeder"
 Cohesion: 0.18
 Nodes (3): Ward, WardRepo, DemoSeeder
 
-### Community 37 - "DatabaseUrlEnvironment.java"
+### Community 37 - "App.tsx"
 Cohesion: 0.21
 Nodes (13): react, react-router-dom, App(), disconnectLive(), AppDownload(), Info, KINDS, Login() (+5 more)
 
-### Community 38 - ".of"
+### Community 38 - "Layout.tsx"
 Cohesion: 0.23
 Nodes (12): DemoPanel(), Layout(), NAV, PcCard(), askNotify(), emit(), installed(), InstallEvent (+4 more)
 
-### Community 41 - "PcCard.tsx"
+### Community 41 - "google_auth.dart"
 Cohesion: 0.12
 Nodes (11): canUseOwnButton, credentials, _errors, GoogleAuth, init, instance, _iosClientId, ready (+3 more)
 
-### Community 42 - "compilerOptions"
+### Community 42 - "dashboard-app/package.json"
 Cohesion: 0.15
 Nodes (15): dependencies, @capacitor/android@^8.0.0, @capacitor/core@^8.0.0, description, devDependencies, @capacitor/cli@^8.0.0, name, private (+7 more)
 
-### Community 43 - "colors.dart"
+### Community 43 - "keepalive.yml"
 Cohesion: 0.12
 Nodes (15): SERVER, jobs, ping, name, on, schedule, workflow_dispatch, permissions (+7 more)
 
-### Community 44 - "status_card.dart"
+### Community 44 - "google_button.dart"
 Cohesion: 0.14
 Nodes (9): MediPoleApp, build, GoogleBrandButton, GoogleButton, label, HomeScreen, FriendlyHeader, MedicationInfoCard (+1 more)
 
-### Community 45 - "org.springframework.security.core.Authentication"
+### Community 45 - "login_screen.dart"
 Cohesion: 0.15
 Nodes (10): build, _build, _busy, createState, _err, _phone, _pin, _server (+2 more)
 
-### Community 46 - "dependencies"
+### Community 46 - "AlertService"
 Cohesion: 0.29
 Nodes (3): Alerts, AlertService, PushService
 
-### Community 47 - "PoleController"
+### Community 47 - "Views"
 Cohesion: 0.22
 Nodes (14): Views, AlertView, BedView, Color, EMPTY, GRAY, GREEN, ORANGE (+6 more)
 
-### Community 48 - "Views"
+### Community 48 - "compilerOptions"
 Cohesion: 0.13
 Nodes (14): compilerOptions, isolatedModules, jsx, lib, module, moduleResolution, noEmit, noUnusedLocals (+6 more)
 
-### Community 49 - "infu"
+### Community 49 - "colors.dart"
 Cohesion: 0.14
 Nodes (12): AppColors, bg, critical, gradientEnd, gradientStart, normal, of, offline (+4 more)
 
-### Community 50 - "post"
+### Community 50 - "status_card.dart"
 Cohesion: 0.15
 Nodes (9): build, live, onAccount, s, build, friendlyEta, friendlyPhase, inf (+1 more)
 
-### Community 51 - "call_nurse_button.dart"
+### Community 51 - "infu"
 Cohesion: 0.14
 Nodes (14): client-id, jwk-set-uri, infu, admin-password, cors-origins, google, jwt, model-path (+6 more)
 
-### Community 52 - ".raise"
+### Community 52 - "PatientLive.tsx"
 Cohesion: 0.22
 Nodes (11): ago(), call(), DOT, endsAt(), friendly(), Note, PatientLive(), Ring() (+3 more)
 
-### Community 53 - "record.cjs"
+### Community 53 - "call_nurse_button.dart"
 Cohesion: 0.18
 Nodes (9): LoginScreen, _LoginScreenState, build, _busy, _calledAt, CallNurseButton, _CallNurseButtonState, createState (+1 more)
 
-### Community 55 - ".bedView"
+### Community 55 - "record.cjs"
 Cohesion: 0.15
 Nodes (4): { chromium }, marks, { spawnSync }, T0
 
-### Community 56 - ".overview"
+### Community 56 - "dependencies"
 Cohesion: 0.15
 Nodes (13): react-dom, recharts, @stomp/stompjs, zustand, dependencies, lucide-react@^0.460.0, qrcode@^1.5.4, react@^19.0.0 (+5 more)
 
-### Community 58 - "notify.dart"
+### Community 58 - "GoogleButton.tsx"
 Cohesion: 0.21
 Nodes (9): DEMO, DemoChooser(), GoogleBrandButton(), GoogleButton(), LABEL, loadScript(), Text, Window (+1 more)
 
-### Community 59 - "TelemetrySample"
+### Community 59 - "notify.dart"
 Cohesion: 0.18
 Nodes (7): _id, init, instance, Notify, _plugin, _ready, show
 
-### Community 61 - ".bedViewForBed"
+### Community 61 - "main"
 Cohesion: 0.22
 Nodes (3): main(), pole_cases(), PoleGuard
 
-### Community 63 - "GoogleButton.tsx"
+### Community 63 - "spring"
 Cohesion: 0.20
 Nodes (10): create-schemas, default-schema, enabled, schemas, default-property-inclusion, serialization.write-dates-as-timestamps, spring, application.name (+2 more)
 
-### Community 65 - "ApiExceptionHandler.java"
+### Community 65 - "make_icons.py"
 Cohesion: 0.28
 Nodes (4): icon(), load_mark(), main(), save()
 
-### Community 66 - ".alert"
+### Community 66 - "mqtt"
 Cohesion: 0.22
 Nodes (9): mqtt, client-id, embedded-broker, embedded-port, enabled, password, topic-prefix, url (+1 more)
 
-### Community 67 - "mqtt"
+### Community 67 - "web/vercel.json"
 Cohesion: 0.22
 Nodes (8): buildCommand, framework, headers, ignoreCommand, installCommand, outputDirectory, rewrites, $schema
 
-### Community 68 - "AlertItem.tsx"
+### Community 68 - "main.dart"
 Cohesion: 0.25
 Nodes (3): appState, build, main
 
-### Community 70 - "main.dart"
+### Community 70 - "Nurse"
 Cohesion: 0.29
 Nodes (4): Nurse, Role, HEAD, NURSE
 
-### Community 71 - "google_button.dart"
+### Community 71 - "application.yml"
 Cohesion: 0.25
 Nodes (7): logging.level, io.moquette, io.moquette.broker.metrics, management, endpoints.web.exposure.include, server, port
 
-### Community 72 - "home_screen.dart"
+### Community 72 - "alerts"
 Cohesion: 0.25
 Nodes (8): battery-low-pct, change-soon-min, escalate-after-sec, offline-after-sec, rate-deviation-pct, rate-deviation-sec, renotify-every-sec, alerts
 
-### Community 73 - "application.yml"
+### Community 73 - "datasource"
 Cohesion: 0.25
 Nodes (8): hikari, password, url, username, maximum-pool-size, minimum-idle, schema, datasource
 
-### Community 74 - "alerts"
+### Community 74 - "Status"
 Cohesion: 0.29
 Nodes (6): Status, COMPLETED, PAUSED, PRESCRIBED, RUNNING, STOPPED
 
-### Community 78 - "Status"
+### Community 78 - "jpa"
 Cohesion: 0.40
 Nodes (5): hibernate.ddl-auto, open-in-view, properties.hibernate.default_schema, properties.hibernate.jdbc.time_zone, jpa
 
-### Community 79 - "web_button_web.dart"
+### Community 79 - "PolesPage"
 Cohesion: 0.70
 Nodes (5): PolesPage(), bind(), create(), issue(), load()
 
-### Community 80 - "BagPhysics"
+### Community 80 - "analysis_options.yaml"
 Cohesion: 0.50
 Nodes (3): analyzer, exclude, include
 
-### Community 82 - "analysis_options.yaml"
+### Community 82 - "Status"
 Cohesion: 0.50
 Nodes (4): Status, ACKED, OPEN, RESOLVED
 
-### Community 83 - "widget_test.dart"
+### Community 83 - "device"
 Cohesion: 0.50
 Nodes (4): ingest-enabled, key, telemetry-sec, device
 
-### Community 84 - "Status"
+### Community 84 - "V3__serverless.sql"
 Cohesion: 0.67
 Nodes (3): app_secret, device_command, device_command_pending
 
@@ -418,17 +418,17 @@ Nodes (3): app_secret, device_command, device_command_pending
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `WardService` connect `WardService` to `server.ts`, `steps`, `App.tsx`, `web/package.json`, `Channel`, `store.ts`, `dependencies`, `PatientController`, `dashboard-app/package.json`?**
-  _High betweenness centrality (0.036) - this node is a cross-community bridge._
+- **Why does `WardService` connect `WardService` to `instant`, `AppProperties`, `org.springframework.security.core.Authentication`, `org.springframework.transaction.annotation.Transactional`, `.bedView`, `MqttGateway`, `.of`, `InfusionController`, `DemoSeeder`?**
+  _High betweenness centrality (0.037) - this node is a cross-community bridge._
 - **What connects `buf`, `fleet`, `buf` to the rest of the system?**
   _189 weakly-connected nodes found - possible missing edges._
 - **Should `infu_pole.ino` be split into smaller, more focused modules?**
   _Cohesion score 0.05201292976785189 - nodes in this community are weakly interconnected._
-- **Why does `Views` connect `PoleController` to `server.ts`, `WardService`, `dependencies`, `PatientController`?**
+- **Why does `Views` connect `Views` to `instant`, `WardService`, `.of`, `InfusionController`?**
   _High betweenness centrality (0.015) - this node is a cross-community bridge._
-- **Should `AuthController` be split into smaller, more focused modules?**
-  _Cohesion score 0.057539682539682536 - nodes in this community are weakly interconnected._
 - **Should `server.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.057539682539682536 - nodes in this community are weakly interconnected._
+- **Should `instant` be split into smaller, more focused modules?**
   _Cohesion score 0.09285714285714286 - nodes in this community are weakly interconnected._
-- **Should `AppProperties` be split into smaller, more focused modules?**
+- **Should `JwtService` be split into smaller, more focused modules?**
   _Cohesion score 0.06570048309178744 - nodes in this community are weakly interconnected._
