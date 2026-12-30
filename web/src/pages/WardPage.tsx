@@ -18,7 +18,7 @@ function Kpi({ label, short, value, sub, icon, tone }: { label: string; short: s
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-xs font-semibold text-sub"><span className="md:hidden">{short}</span><span className="hidden md:inline">{label}</span></div>
-          <div className={`tabular mt-1 text-2xl font-bold leading-none md:mt-1.5 md:text-[28px] ${tone}`}>{value}</div>
+          <div className={`tabular mt-1 whitespace-nowrap text-xl font-bold leading-none sm:text-2xl md:mt-1.5 md:text-[28px] ${tone}`}>{value}</div>
         </div>
         <div className="hidden h-10 w-10 shrink-0 place-items-center rounded-lg bg-canvas text-sub xl:grid">{icon}</div>
       </div>

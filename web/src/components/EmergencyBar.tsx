@@ -28,7 +28,7 @@ export default function EmergencyBar() {
   }
   return (
     <div role="alert" className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-danger px-4 py-2.5 text-white lg:px-8">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+      <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
         <Siren size={20} className="shrink-0 siren" />
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold">
@@ -38,7 +38,7 @@ export default function EmergencyBar() {
           <div className="truncate text-sm">{plain(a.message)}</div>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2">
         <span className="tabular mr-1 text-base font-semibold" title="알림이 뜬 뒤 흐른 시간">{elapsed(a.createdAt, now)}</span>
         {bed && <button onClick={() => openBed(bed.bedId)} className="h-10 rounded-lg border border-white/50 px-3.5 text-sm font-semibold hover:bg-white/10">침상 보기</button>}
         <button disabled={busy} onClick={ack} className="inline-flex h-10 items-center gap-1 rounded-lg bg-white px-3.5 text-sm font-semibold text-ink hover:bg-canvas disabled:opacity-60">
