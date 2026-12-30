@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""artifacts/model.json → firmware/lib/infu_core/infu_weights.h (float32 배열 + int8 참고용)."""
+"""artifacts/model.json → firmware/lib/infu_core/infu_weights.h (float32 배열 + int8 참고용).
+
+서버(CNN 재검증)와 웹 데모(브라우저 안 가상 폴대)도 같은 가중치를 쓰도록 함께 내보낸다.
+"""
 import json
 import pathlib
 
@@ -7,6 +10,7 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent
 OUT = ROOT.parent / "firmware/lib/infu_core/infu_weights.h"
+WEB = ROOT.parent / "web/src/edge/weights.ts"
 
 
 def cfloat(x):
@@ -41,6 +45,16 @@ def main():
     srv = ROOT.parent / "server/src/main/resources/model.json"
     srv.write_text((ROOT / "artifacts/model.json").read_text())
     print("wrote", srv)
+    # 웹 데모의 가상 폴대(web/src/edge/core.ts)도 같은 float32 값을 같은 펼친 순서로 쓴다
+    ts = ["/* 자동 생성: ml/export_c.py — 직접 고치지 말 것 */\n", "import type { Weights } from './core'\n\n",
+          f"/** {m['arch']} */\n",
+          f"export const MODEL = {{ params: {m['params']}, trainedAt: '{m['trained_at']}', testAccuracy: {m['metrics']['test_acc']:.4f} }}\n\n",
+          "export const WEIGHTS: Weights = {\n"]
+    for k in ("Kc", "bc", "W1", "b1", "W2", "b2"):
+        ts.append(f"  {k}: new Float32Array([{', '.join(f'{float(x):.9g}' for x in F[k].ravel())}]),\n")
+    ts.append(f"  temperature: {m['temperature']:.9g},\n}}\n")
+    WEB.write_text("".join(ts))
+    print("wrote", WEB)
 
 
 if __name__ == "__main__":

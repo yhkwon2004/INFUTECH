@@ -40,8 +40,11 @@ class PrescriptionTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         # 같은 입력, 명령 순서와 Python의 매초 기대 출력을 C 코어에 그대로 대조한다.
-        subprocess.run([str(OUT.parent / "test_golden"), "-"],
-                       input="\n".join(cls.vectors) + "\n", text=True, check=True)
+        text = "\n".join(cls.vectors) + "\n"
+        subprocess.run([str(OUT.parent / "test_golden"), "-"], input=text, text=True, check=True)
+        # 웹 데모의 이식본(web/src/edge/core.ts)도 같은 벡터로 검사한다: cd web && npm test
+        if text.count("CASE ") == len(unittest.defaultTestLoader.getTestCaseNames(cls)):
+            OUT.with_name("golden_rx.txt").write_text(text)
 
     def test_nonfinite_readings_are_held(self):
         self.start(90)
